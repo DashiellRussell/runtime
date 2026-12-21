@@ -4,6 +4,10 @@ A macOS menu bar app that keeps your Mac awake on a timer, until you stop it, or
 
 It holds a standard macOS idle-sleep assertion, so the display can still sleep, closing the lid still sleeps the Mac, and macOS drops the hold automatically if Runtime quits or crashes. See [PLAN.md](PLAN.md) for the architecture and milestones.
 
+## Live Activity
+
+On macOS 27.3 and later Runtime shows a Live Activity around the notch (or in the menu bar on Macs without one) while a session runs, with +1 hr and Stop buttons. It's drawn by the `RuntimeWidgets` extension, which needs Xcode 27.3 to build and a real signing identity (`make SIGN="Apple Development: …"`). macOS only lets an app start an activity while it's on screen, so a session started from `runtimectl` or by plugging in gets its activity the next time you open the menu. Turn it off in Settings › General.
+
 ## Lid closed
 
 "Stay awake with lid closed" installs `runtime-helper`, a launchd daemon that runs as root and does one thing: turn system sleep off (`pmset disablesleep`) while a session runs. macOS asks you to allow it in System Settings › General › Login Items.

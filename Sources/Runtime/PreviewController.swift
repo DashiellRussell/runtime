@@ -14,7 +14,9 @@ import ServiceManagement
                 if !session.enabled, [.expired, .idle].contains(session.stopped) { playFinish() }
             }
             if session.enabled { sleepGuard.hold("Runtime is keeping this Mac awake") } else { sleepGuard.release() }
+            if session.enabled && !oldValue.enabled { sessionStarted = Date() }
             syncLid()
+            syncActivity()
             if session.enabled != oldValue.enabled || session.stopped != oldValue.stopped
                 || session.preset != oldValue.preset || session.deadline != oldValue.deadline {
                 writeStatus()
@@ -31,6 +33,11 @@ import ServiceManagement
     // Stay awake with the lid closed, through the privileged helper.
     @Published private(set) var lidClosed = UserDefaults.standard.bool(forKey: "lidClosed")
     let lid = LidHelper()
+    @Published var showLiveActivity = UserDefaults.standard.object(forKey: "showLiveActivity") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showLiveActivity, forKey: "showLiveActivity"); syncActivity() }
+    }
+    private let mirror = LiveActivityMirror()
+    private var sessionStarted = Date()
     private var lidWatch: AnyCancellable?
     @Published private(set) var openAtLogin = SMAppService.mainApp.status == .enabled
     @Published private(set) var loginNote: String?
@@ -57,14 +64,52 @@ import ServiceManagement
             MainActor.assumeIsolated { self?.handle(text) }
         }
         lid.refresh()
+        mirror.endLeftovers()
         lidWatch = lid.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { MainActor.assumeIsolated { self?.objectWillChange.send(); self?.writeStatus() } }
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.objectWillChange.send(); self?.writeStatus(); self?.syncActivity() } }
         }
+        NSAppleEventManager.shared().setEventHandler(self, andSelector: #selector(openURL(_:reply:)),
+                                                     forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.lid.release() }
         }
         writeStatus()
         refreshPolling()
+    }
+
+    // MARK: Live Activity
+
+    // runtime://extend, stop, start and open, from the Live Activity's buttons.
+    @objc private func openURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
+        guard let text = event.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))?.stringValue,
+              let url = URL(string: text), url.scheme == "runtime" else { return }
+        switch url.host {
+        case "extend": session.addHour()
+        case "stop": session.turn(false)
+        case "start": session.turn(true)
+        default: break
+        }
+    }
+
+    private func syncActivity() {
+        let s = session
+        let kind: String
+        if !s.enabled { kind = "finished" }
+        else if s.agents { kind = s.agent == .waiting ? "agentWaiting" : "agentWorking" }
+        else { kind = s.deadline == nil ? "untilStopped" : "timed" }
+        let lidNote = lid.state == .holding ? "Lid can close" : "Keep the lid open"
+        // Rounded so the second-by-second clock doesn't count as a change.
+        let end = s.enabled ? s.remaining.map { Date(timeIntervalSince1970: ((Date().timeIntervalSince1970 + $0) / 5).rounded() * 5) } : nil
+        let detail: String
+        if !s.enabled { detail = s.status }
+        else if s.agents { detail = agents.entries.count > 1 ? "Agent mode · \(agents.entries.count) sessions" : "Agent mode · " + lidNote }
+        else if let end, s.deadline != nil {
+            detail = lidNote + " · ends " + DateFormatter.localizedString(from: end, dateStyle: .none, timeStyle: .short)
+        } else { detail = lidNote + " · until stopped" }
+        let r = s.readings
+        let stats = "\(r.battery)% · " + (r.lowPower ? "Low Power" : (r.onBattery ? "Battery" : "AC"))
+        mirror.sync(.init(enabled: s.enabled, kind: kind, startedAt: sessionStarted, endsAt: end,
+                          warning: s.warning, detail: detail, stats: stats), enabled: showLiveActivity)
     }
 
     // MARK: Lid closed
@@ -193,6 +238,18 @@ import ServiceManagement
     }
     func setPanelVisible(_ visible: Bool) {
         panelVisible = visible
+        mirror.visible = visible
+        if visible {
+            // The menu's window isn't on screen yet when this runs, so try again a moment later too.
+            syncActivity()
+            Task { @MainActor [weak self] in
+                for delay in [300, 1000] {
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    guard let self, self.panelVisible else { return }
+                    self.syncActivity()
+                }
+            }
+        }
         refreshPolling()
     }
     func showSettings() {

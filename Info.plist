@@ -13,5 +13,11 @@
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSUIElement</key><true/>
     <key>NSHighResolutionCapable</key><true/>
+    <key>NSSupportsLiveActivities</key><true/>
+    <key>CFBundleURLTypes</key>
+    <array><dict>
+        <key>CFBundleURLName</key><string>local.runtime.preview</string>
+        <key>CFBundleURLSchemes</key><array><string>runtime</string></array>
+    </dict></array>
 </dict>
 </plist>

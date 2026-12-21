@@ -66,6 +66,7 @@ struct RuntimeSettings: View {
             VStack(spacing: 12) {
                 Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
                 Toggle("Show timer in menu bar", isOn: $model.session.showTime)
+                Toggle("Show Live Activity", isOn: $model.showLiveActivity)
             }.toggleStyle(SwitchStyle()).padding(12).rowGroup()
             if let note = model.loginNote {
                 Text(note).font(.system(size: 11.5)).foregroundStyle(p.alert).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
