@@ -14,6 +14,7 @@ Usage: runtimectl <command> [options]
         [--id ID]            Session id (default: "default")
         [--hook]             Read the session id from Claude Code hook JSON on stdin; print nothing
   run -- COMMAND [ARGS…]     Keep awake while COMMAND runs, then exit with its status
+  login on|off               Open Runtime when you log in, or stop doing so
   hooks                      Print a Claude Code hooks snippet that reports sessions to Runtime
 
 Options:
@@ -149,6 +150,11 @@ case "agent":
     let id = explicitID ?? (hook ? hookSessionID() : nil) ?? "default"
     let status = send { RuntimeCommand(action: .agent, request: $0, id: id, phase: phase) }
     finish(status, expectAwake: phase == "working" ? true : nil)
+case "login":
+    guard let value = args.first, ["on", "off"].contains(value) else { fail(1, "login needs on or off.") }
+    let status = send { RuntimeCommand(action: .login, request: $0, phase: value) }
+    print("Open at login: \(status.openAtLogin == true ? "on" : "off")")
+    exit(status.openAtLogin == (value == "on") ? 0 : 3)
 case "run":
     guard !passthrough.isEmpty else { fail(1, "run needs a command after --, for example: runtimectl run -- make test") }
     let id = "run-\(getpid())"

@@ -5,8 +5,8 @@ import Foundation
 // or crashes, the lease lapses and the helper turns sleep back on by itself. The helper also checks
 // the battery and macOS thermal state on its own, so a stuck app can't keep a hot Mac awake.
 enum HelperLink {
-    static let machService = "local.runtime.helper"
-    static let plistName = "local.runtime.helper.plist"
+    static let machService = "local.runtime.lid"
+    static let plistName = "local.runtime.lid.plist"
     static let appIdentifier = "local.runtime.preview"
     static let helperIdentifier = "local.runtime.helper"
     static let leaseSeconds = 45

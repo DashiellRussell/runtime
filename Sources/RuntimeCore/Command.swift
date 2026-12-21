@@ -13,7 +13,7 @@ enum RuntimeLink {
 }
 
 struct RuntimeCommand: Codable, Sendable, Equatable {
-    enum Action: String, Codable, Sendable { case status, start, stop, extend, agent }
+    enum Action: String, Codable, Sendable { case status, start, stop, extend, agent, login }
     var action: Action
     var request: String
     var seconds: Int? = nil
@@ -40,6 +40,7 @@ struct RuntimeStatus: Codable, Sendable, Equatable {
     var stopCelsius: Int
     var agents: [String: String]
     var closedLid: Bool
+    var openAtLogin: Bool? = nil
 }
 
 extension PreviewSession {

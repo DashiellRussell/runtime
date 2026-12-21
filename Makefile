@@ -48,7 +48,7 @@ $(WIDGETS_BIN): $(ACTIVITY) Sources/Widgets/RuntimeWidgets.swift Sources/Runtime
 	xcrun swiftc -swift-version 6 -target $(shell uname -m)-apple-macosx27.3 -module-cache-path $(BUILD)/ModuleCache -O -parse-as-library -application-extension -module-name RuntimeWidgets $(ACTIVITY) Sources/Widgets/RuntimeWidgets.swift Sources/Runtime/Hourglass.swift -Xlinker -e -Xlinker _NSExtensionMain -o $@
 app: $(BIN) $(CLI) $(HELPER) $(WIDGETS_BIN) $(BUILD)/Runtime.icns
 	mkdir -p $(DAEMONS)
-	cp Resources/local.runtime.helper.plist $(DAEMONS)/
+	cp Resources/local.runtime.lid.plist $(DAEMONS)/
 	cp Info.plist $(APP)/Contents/Info.plist
 	/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(BUILD_NUMBER)" $(APP)/Contents/Info.plist
 	cp $(BUILD)/Runtime.icns $(RESOURCES)/Runtime.icns

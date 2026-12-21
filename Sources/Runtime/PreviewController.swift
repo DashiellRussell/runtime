@@ -66,6 +66,10 @@ import ServiceManagement
             MainActor.assumeIsolated { self?.handle(text) }
         }
         lid.refresh()
+        lid.followMove()
+        // After a move macOS forgets the helper entirely; register it again if the lid option is on.
+        if lidClosed && lid.state == .off { lid.install() }
+        followMoveForLogin()
         mirror.endLeftovers()
         lidWatch = lid.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.objectWillChange.send(); self?.writeStatus(); self?.syncActivity() } }
@@ -158,7 +162,19 @@ import ServiceManagement
         if sample.onBattery && stopOnBattery && session.enabled { session.turn(false) }
     }
 
+    // Like the helper, the login item points at where the app was when it was turned on.
+    private func followMoveForLogin() {
+        let key = "loginRegisteredAt", here = Bundle.main.bundlePath
+        guard SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval else { return }
+        if UserDefaults.standard.string(forKey: key) != here {
+            try? SMAppService.mainApp.unregister()
+            setOpenAtLogin(true)
+        }
+        UserDefaults.standard.set(here, forKey: key)
+    }
+
     func setOpenAtLogin(_ on: Bool) {
+        if on { UserDefaults.standard.set(Bundle.main.bundlePath, forKey: "loginRegisteredAt") }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
             loginNote = SMAppService.mainApp.status == .requiresApproval
@@ -189,6 +205,8 @@ import ServiceManagement
             }
             agents.report(String((command.id ?? "default").prefix(128)), phase, at: uptime, pid: command.pid)
             applyAgents()
+        case .login:
+            if let phase = command.phase { setOpenAtLogin(phase == "on") }
         }
         lastRequest = String(command.request.prefix(64))
         writeStatus()
@@ -215,7 +233,7 @@ import ServiceManagement
             battery: s.readings.battery, onBattery: s.readings.onBattery, lowPower: s.readings.lowPower,
             heat: s.heat.rawValue, cpuCelsius: s.temperatures?.cpu, gpuCelsius: s.temperatures?.gpu,
             batteryFloor: s.floor, warnCelsius: s.bands.warning, stopCelsius: s.bands.stop,
-            agents: agents.entries.mapValues { $0.phase == .working ? "working" : "waiting" }, closedLid: lid.state == .holding)
+            agents: agents.entries.mapValues { $0.phase == .working ? "working" : "waiting" }, closedLid: lid.state == .holding, openAtLogin: openAtLogin)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

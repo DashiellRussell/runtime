@@ -22,6 +22,8 @@ To test it without root: `runtime-helper --dry-run --mach <name>` keeps the sett
 
 With an ad hoc signature the helper accepts clients by bundle identifier only. Build with `make SIGN="Developer ID Application: …"` (or an Apple Development identity) and it also requires the client to carry the same team ID.
 
+Keep Runtime in /Applications. The helper (launchd label `local.runtime.lid`) and the login item are registered against the app's location. If you move the app, it registers both again from the new place on its next launch, and macOS asks you to allow the helper again. If macOS still has the helper tied to an old copy, `sudo launchctl bootout system/local.runtime.lid` clears it before relaunching.
+
 Settings › General can start a session when you plug in, stop it when you unplug, and open Runtime at login.
 
 ## Build
@@ -51,6 +53,7 @@ runtimectl extend 30m           # add time to a running countdown
 runtimectl stop
 runtimectl run -- make test     # keep awake while a command runs, then exit with its status
 runtimectl agent working|waiting|done [--id ID]
+runtimectl login on|off         # open Runtime at login, or stop
 runtimectl hooks                # print a Claude Code hooks snippet
 ```
 
