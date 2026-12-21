@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum SettingsPage: String, CaseIterable {
-    case temperatures = "Temperatures", simulation = "Simulation"
+    case general = "General", temperatures = "Temperatures", simulation = "Testing"
 }
 
 struct RuntimeSettings: View {
@@ -25,14 +25,14 @@ struct RuntimeSettings: View {
             HStack {
                 Text("Runtime settings").font(.system(size: 22, weight: .semibold))
                 Spacer()
-                Text("Preview").font(.system(size: 11, weight: .medium)).foregroundStyle(p.secondary)
-                    .padding(.horizontal, 8).padding(.vertical, 4).background(p.faint, in: Capsule())
             }
             Segments(items: SettingsPage.allCases, selection: model.page, label: { $0.rawValue }) { page in
                 model.page = page
             }
             Group {
-                if model.page == .temperatures {
+                if model.page == .general {
+                    general
+                } else if model.page == .temperatures {
                     temperatures
                 } else {
                     SimulationControls(session: $model.session)
@@ -50,6 +50,35 @@ struct RuntimeSettings: View {
             else { Rectangle().fill(.ultraThinMaterial) }
         }
         .ignoresSafeArea()
+    }
+
+    private var general: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Power").font(.system(size: 14, weight: .semibold)).padding(.bottom, 8)
+            VStack(spacing: 12) {
+                Toggle("Start when plugged in", isOn: Binding(get: { model.startOnAC }, set: { model.startOnAC = $0 }))
+                Toggle("Stop when unplugged", isOn: Binding(get: { model.stopOnBattery }, set: { model.stopOnBattery = $0 }))
+            }.toggleStyle(SwitchStyle()).padding(12).rowGroup()
+            Text("Starts the duration chosen in the menu when you connect power, and lets the Mac sleep when you disconnect it.")
+                .font(.system(size: 11.5)).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+            Spacer()
+            Text("App").font(.system(size: 14, weight: .semibold)).padding(.bottom, 8)
+            VStack(spacing: 12) {
+                Toggle("Open at login", isOn: Binding(get: { model.openAtLogin }, set: { model.setOpenAtLogin($0) }))
+                Toggle("Show timer in menu bar", isOn: $model.session.showTime)
+            }.toggleStyle(SwitchStyle()).padding(12).rowGroup()
+            if let note = model.loginNote {
+                Text(note).font(.system(size: 11.5)).foregroundStyle(p.alert).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
+            }
+            Spacer()
+            Text("Command line").font(.system(size: 14, weight: .semibold)).padding(.bottom, 6)
+            Text("Scripts and AI agents can use runtimectl: start, stop, extend, status, agent and run. Run runtimectl hooks for a Claude Code setup.")
+                .font(.system(size: 11.5)).foregroundStyle(p.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/runtimectl").path)
+                .font(.system(size: 11, design: .monospaced)).foregroundStyle(p.secondary).textSelection(.enabled)
+                .lineLimit(2).padding(.top, 4)
+            Spacer()
+        }
     }
 
     private var temperatures: some View {
@@ -78,12 +107,12 @@ struct RuntimeSettings: View {
                     model.setBands(TemperatureBands(warning: $0, stop: limits.stop))
                 }
                 Rectangle().fill(p.faint).frame(height: 1)
-                level("Stop preview at", value: limits.stop, range: (limits.warning + 1)...105) {
+                level("Let it sleep at", value: limits.stop, range: (limits.warning + 1)...105) {
                     model.setBands(TemperatureBands(warning: limits.warning, stop: $0))
                 }
             }.padding(14).rowGroup().padding(.top, 10)
             Spacer()
-            Toggle("Use live temperatures in preview", isOn: live).toggleStyle(SwitchStyle())
+            Toggle("Use live temperatures", isOn: live).toggleStyle(SwitchStyle())
             Toggle("Let it sleep if it runs hot", isOn: heatGuard).toggleStyle(SwitchStyle()).padding(.top, 12)
             Spacer()
             Text(explanation)
@@ -93,15 +122,15 @@ struct RuntimeSettings: View {
     }
     private var explanation: String {
         if !session.liveThermal {
-            return "The readings above are live. Simulation controls set the preview’s thermal state. Runtime doesn’t change Mac sleep settings."
+            return "The readings above are live, but the Simulation page’s heat setting is in charge until you switch this back on."
         }
         if !session.protectFromHeat {
-            return "Heat protection is off. A critical macOS reading still stops the preview. Runtime doesn’t change Mac sleep settings."
+            return "Heat protection is off. A critical macOS reading still lets the Mac sleep."
         }
         if latest?.peak == nil {
-            return "Using the macOS thermal state only. Serious or critical heat stops the preview. Runtime doesn’t change Mac sleep settings."
+            return "Celsius readings aren’t available on this Mac, so Runtime uses the macOS thermal state. Serious or critical heat lets the Mac sleep."
         }
-        return "Either sensor can trigger a warning or stop the preview. Serious or critical macOS heat also stops it. Runtime doesn’t change Mac sleep settings."
+        return "Either sensor can trigger a warning or let the Mac sleep. Serious or critical macOS heat also lets it sleep."
     }
     private func sensor(_ title: String, _ text: String, _ degrees: Double?) -> some View {
         let alert = degrees.map { $0 >= Double(limits.warning) } ?? (latest?.thermal == .serious || latest?.thermal == .critical)
@@ -137,15 +166,22 @@ private struct SimulationControls: View {
     private func reading<T>(_ key: WritableKeyPath<Readings, T>) -> Binding<T> {
         Binding(get: { session.readings[keyPath: key] }, set: { value in
             session.update { $0[keyPath: key] = value }
+            session.useLivePower(false)
         })
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Test a countdown, a cutoff or an agent session. Battery, power and Claude activity are simulated.")
-                .foregroundStyle(p.secondary).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline) {
+                Text(session.livePower ? "Battery and power are live. Changing them here overrides the real readings so you can test a cutoff."
+                                       : "Battery and power are overridden for testing.")
+                    .foregroundStyle(p.secondary).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                if !session.livePower {
+                    Spacer()
+                    Button("Use live readings") { session.useLivePower(true) }.buttonStyle(Press()).foregroundStyle(p.accent)
+                }
+            }
             Spacer()
             VStack(spacing: 12) {
-                Toggle("Show timer in menu bar", isOn: $session.showTime)
                 Toggle("On battery power", isOn: reading(\.onBattery))
                 Toggle("Low Power Mode", isOn: reading(\.lowPower))
             }.toggleStyle(SwitchStyle()).padding(12).rowGroup()
@@ -157,6 +193,7 @@ private struct SimulationControls: View {
             }
             PercentTrack(title: "Battery level", value: session.readings.battery, range: 0...100, step: 1) { value in
                 session.update { $0.battery = value }
+                session.useLivePower(false)
             }
             Spacer()
             HStack {

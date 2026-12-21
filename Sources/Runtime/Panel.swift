@@ -68,27 +68,22 @@ struct Panel: View {
         if session.finishing { return "Letting go" }
         if session.warm { return "Temperature warning" }
         if session.agents { return session.agent == .waiting ? "Claude is waiting for you" : "Claude is working" }
-        return session.closedLid ? "Simulating · Lid closed" : "Simulating · Lid open"
+        return "Awake · Keep the lid open"
     }
     private var header: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 7) {
-                    Text("Runtime").font(.system(size: 15.5, weight: .semibold))
-                    Text("Preview").font(.system(size: 10, weight: .medium)).foregroundStyle(p.secondary)
-                        .padding(.horizontal, 6).padding(.vertical, 2).background(p.faint, in: Capsule())
-                        .help("Simulates activity. No power settings are changed.")
-                }
+                Text("Runtime").font(.system(size: 15.5, weight: .semibold))
                 Text(subtitle).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.86)
                     .foregroundStyle(session.warning ? p.alert : p.secondary)
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.16), value: subtitle)
             }
             Spacer(minLength: 0)
-            Toggle("Simulate keeping this Mac awake", isOn: Binding(get: { session.enabled },
+            Toggle("Keep this Mac awake", isOn: Binding(get: { session.enabled },
                                                                    set: { session.turn($0) }))
                 .toggleStyle(SwitchStyle(large: true))
-                .help("Preview only. This switch doesn't prevent sleep.")
+                .help("Prevents idle sleep. The display can still sleep.")
         }.padding(.horizontal, 2).frame(height: 36)
     }
 
@@ -172,7 +167,9 @@ struct Panel: View {
 
     private var options: some View {
         VStack(spacing: 0) {
-            option("macbook", "Stay awake with lid closed", $session.closedLid)
+            option("macbook", "Stay awake with lid closed", .constant(false))
+                .disabled(true).opacity(0.45)
+                .help("Needs a privileged helper. Coming in a later build.")
             divider
             option("terminal", "Agent mode", Binding(get: { session.agents }, set: { session.setAgents($0) }))
             divider

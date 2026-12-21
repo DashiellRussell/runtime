@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import ServiceManagement
 
 // Time lives above the popover so closing it never pauses a running simulation.
 @MainActor final class PreviewController: NSObject, ObservableObject, NSWindowDelegate {
@@ -10,10 +11,31 @@ import Combine
                 refreshPolling()
                 if session.enabled { startClock() }
                 else { clockTask?.cancel(); clockTask = nil }
+                if !session.enabled, [.expired, .idle].contains(session.stopped) { playFinish() }
+            }
+            if session.enabled { sleepGuard.hold("Runtime is keeping this Mac awake") } else { sleepGuard.release() }
+            if session.enabled != oldValue.enabled || session.stopped != oldValue.stopped
+                || session.preset != oldValue.preset || session.deadline != oldValue.deadline {
+                writeStatus()
             }
         }
     }
-    @Published var page = SettingsPage.temperatures
+    @Published var page = SettingsPage.general
+    @Published var startOnAC = UserDefaults.standard.bool(forKey: "startOnAC") {
+        didSet { UserDefaults.standard.set(startOnAC, forKey: "startOnAC"); refreshPolling() }
+    }
+    @Published var stopOnBattery = UserDefaults.standard.bool(forKey: "stopOnBattery") {
+        didSet { UserDefaults.standard.set(stopOnBattery, forKey: "stopOnBattery"); refreshPolling() }
+    }
+    @Published private(set) var openAtLogin = SMAppService.mainApp.status == .enabled
+    @Published private(set) var loginNote: String?
+    private var lastPower: PowerSample?
+    // 0…1 while the finish animation plays in the menu bar.
+    @Published private(set) var finish: Double?
+    private let sleepGuard = SleepGuard()
+    private var agents = AgentRegistry()
+    private var lastRequest: String?
+    private var finishTask: Task<Void, Never>?
     private var settingsWindow: NSWindow?
     private var polling: Task<Void, Never>?
     private var panelVisible = false
@@ -24,6 +46,106 @@ import Combine
         let warning = defaults.object(forKey: "warningCelsius") as? Int ?? 75
         let stop = defaults.object(forKey: "stopCelsius") as? Int ?? 85
         session.setBands(TemperatureBands(warning: warning, stop: stop))
+        applyPower(PowerReader.read())
+        DistributedNotificationCenter.default().addObserver(forName: RuntimeLink.command, object: nil, queue: .main) { [weak self] note in
+            let text = note.userInfo?["json"] as? String
+            MainActor.assumeIsolated { self?.handle(text) }
+        }
+        writeStatus()
+        refreshPolling()
+    }
+
+    // MARK: Power and login
+
+    private func applyPower(_ sample: PowerSample) {
+        defer { lastPower = sample }
+        session.applyPower(sample)
+        guard session.livePower, let previous = lastPower, previous.onBattery != sample.onBattery else { return }
+        if !sample.onBattery && startOnAC && !session.enabled && !session.agents { session.turn(true) }
+        if sample.onBattery && stopOnBattery && session.enabled { session.turn(false) }
+    }
+
+    func setOpenAtLogin(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            loginNote = SMAppService.mainApp.status == .requiresApproval
+                ? "Allow Runtime in System Settings › General › Login Items." : nil
+        } catch {
+            loginNote = "Couldn’t change the login item: \(error.localizedDescription)"
+        }
+        openAtLogin = SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval
+    }
+
+    // MARK: Command line
+
+    private func handle(_ text: String?) {
+        guard let data = text?.data(using: .utf8), data.count < 4096,
+              let command = try? JSONDecoder().decode(RuntimeCommand.self, from: data) else { return }
+        switch command.action {
+        case .status: break
+        case .start: session.start(seconds: command.seconds)
+        case .stop:
+            agents = AgentRegistry()
+            session.turn(false)
+        case .extend: session.extend(by: TimeInterval(command.seconds ?? 3600))
+        case .agent:
+            let phase: AgentPhase = switch command.phase {
+            case "working": .working
+            case "waiting": .waiting
+            default: .idle
+            }
+            agents.report(String((command.id ?? "default").prefix(128)), phase, at: uptime, pid: command.pid)
+            applyAgents()
+        }
+        lastRequest = String(command.request.prefix(64))
+        writeStatus()
+    }
+
+    private var uptime: TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+    // A manual countdown or open-ended hold wins over agent reports.
+    private func applyAgents() {
+        agents.prune(at: uptime) { kill($0, 0) == 0 || errno == EPERM }
+        if session.enabled && !session.agents { return }
+        if let phase = agents.phase {
+            if !session.enabled || session.agent != phase { session.simulate(phase) }
+        } else if session.enabled && session.agents && session.agent != .idle {
+            session.simulate(.idle)
+        }
+    }
+
+    private func writeStatus() {
+        let s = session
+        let status = RuntimeStatus(
+            request: lastRequest, awake: s.enabled && sleepGuard.held, mode: s.modeName, status: s.status,
+            reason: s.reasonName, endsAt: s.enabled ? s.remaining.map { Date().addingTimeInterval($0) } : nil,
+            battery: s.readings.battery, onBattery: s.readings.onBattery, lowPower: s.readings.lowPower,
+            heat: s.heat.rawValue, cpuCelsius: s.temperatures?.cpu, gpuCelsius: s.temperatures?.gpu,
+            batteryFloor: s.floor, warnCelsius: s.bands.warning, stopCelsius: s.bands.stop,
+            agents: agents.entries.mapValues { $0.phase == .working ? "working" : "waiting" }, closedLid: false)
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let data = try? encoder.encode(status) else { return }
+        let url = RuntimeLink.statusURL
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    // MARK: Finish animation
+
+    private func playFinish() {
+        finishTask?.cancel()
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        finishTask = Task { @MainActor [weak self] in
+            let frames = 48
+            for frame in 0...frames {
+                self?.finish = Double(frame) / Double(frames)
+                do { try await Task.sleep(for: .milliseconds(1600 / frames)) } catch { break }
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+            self?.finish = nil
+        }
     }
     func setPanelVisible(_ visible: Bool) {
         panelVisible = visible
@@ -60,7 +182,7 @@ import Combine
         UserDefaults.standard.set(bands.stop, forKey: "stopCelsius")
     }
     private func refreshPolling() {
-        let needed = panelVisible || settingsVisible || session.enabled
+        let needed = panelVisible || settingsVisible || session.enabled || startOnAC || stopOnBattery
         if !needed { polling?.cancel(); polling = nil; return }
         guard polling == nil else { return }
         polling = Task { @MainActor [weak self] in
@@ -68,6 +190,8 @@ import Combine
                 let reading = await Task.detached(priority: .utility) { TemperatureReader.read() }.value
                 guard !Task.isCancelled, self != nil else { return }
                 self?.session.apply(reading)
+                self?.applyPower(PowerReader.read())
+                self?.applyAgents()
                 do { try await Task.sleep(for: .seconds(5), tolerance: .milliseconds(250)) }
                 catch { return }
             }

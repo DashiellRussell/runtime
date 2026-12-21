@@ -73,7 +73,7 @@ private struct Sample: View {
             VStack(spacing: 14) {
                 HStack(spacing: 5) {
                     Hourglass(tint: session.warning ? Color.coral : (session.enabled ? Palette(scheme).control : Palette(scheme).ink),
-                              filled: session.enabled, small: true, countdown: session.enabled && session.deadline != nil)
+                              filled: session.enabled, small: true)
                         .frame(width: 17, height: 17)
                     if !session.barText.isEmpty {
                         Text(session.barText).monospacedDigit().font(.system(size: 13, weight: .medium))

@@ -42,6 +42,7 @@ struct PreviewSession: Sendable {
     private(set) var temperatures: Temperatures?
     private(set) var bands = TemperatureBands()
     private(set) var liveThermal = true
+    private(set) var livePower = true
     var heat: Heat {
         if liveThermal, let temperatures { return bands.heat(temperatures) }
         return readings.heat
@@ -57,6 +58,18 @@ struct PreviewSession: Sendable {
     }
     mutating func useLiveThermal(_ value: Bool) {
         liveThermal = value
+        evaluate()
+    }
+    // Real battery, power source and Low Power Mode. Ignored while the simulation overrides them.
+    mutating func applyPower(_ sample: PowerSample) {
+        guard livePower else { return }
+        readings.battery = sample.battery
+        readings.onBattery = sample.onBattery
+        readings.lowPower = sample.lowPower
+        evaluate()
+    }
+    mutating func useLivePower(_ value: Bool) {
+        livePower = value
         evaluate()
     }
     mutating func resetDemo() {
@@ -95,10 +108,23 @@ struct PreviewSession: Sendable {
     }
 
     var canExtend: Bool { enabled && !agents && deadline != nil }
-    mutating func addHour() {
-        guard canExtend, let end = deadline, end > now else { return }
-        deadline = end + 3600
+    mutating func addHour() { extend(by: 3600) }
+    mutating func extend(by seconds: TimeInterval) {
+        guard canExtend, seconds > 0, let end = deadline, end > now else { return }
+        deadline = min(end + seconds, now + 359_999)
         evaluate()
+    }
+    var remaining: TimeInterval? { deadline.map { max(0, $0 - now) } }
+    // Starts a timed hold, or an open-ended one when seconds is nil. Used by the command line.
+    mutating func start(seconds: Int?) {
+        if let seconds, (1...359_999).contains(seconds) {
+            customSeconds = seconds
+            preset = seconds == 3600 ? .hour : (seconds == 10800 ? .three : .custom)
+        } else {
+            preset = .unlimited
+        }
+        manualPreset = preset
+        turn(true)
     }
     var timer: String {
         if let deadline { return Self.format(seconds: Int(ceil(max(0, deadline - now)))) }

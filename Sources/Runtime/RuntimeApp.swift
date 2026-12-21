@@ -12,9 +12,10 @@ import Combine
                 .onDisappear { controller.setPanelVisible(false) }
         } label: {
             let s = controller.session
-            Image(nsImage: StatusArt.image(for: s))
-                .renderingMode(s.enabled || s.warning ? .original : .template)
-                .accessibilityLabel("Runtime preview, " + s.status)
+            let art = StatusArt.image(for: s, finish: controller.finish)
+            Image(nsImage: art)
+                .renderingMode(art.isTemplate ? .template : .original)
+                .accessibilityLabel("Runtime, " + s.status)
             if !s.barText.isEmpty {
                 Text(s.barText).monospacedDigit()
             }

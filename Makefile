@@ -1,6 +1,7 @@
 BUILD ?= .build
 APP := $(BUILD)/Runtime.app
 BIN := $(APP)/Contents/MacOS/Runtime
+CLI := $(APP)/Contents/MacOS/runtimectl
 RESOURCES := $(APP)/Contents/Resources
 SWIFTC := xcrun swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors -target $(shell uname -m)-apple-macosx14.0 -module-cache-path $(BUILD)/ModuleCache
 CORE := $(wildcard Sources/RuntimeCore/*.swift)
@@ -24,8 +25,12 @@ $(BUILD)/Runtime.icns: $(BUILD)/Hourglass.png
 $(BIN): $(CORE) $(VIEWS) Sources/Runtime/RuntimeApp.swift Info.plist Makefile | $(BUILD)
 	mkdir -p $(APP)/Contents/MacOS $(RESOURCES)
 	$(SWIFTC) -O $(CORE) $(VIEWS) Sources/Runtime/RuntimeApp.swift -o $@
-app: $(BIN) $(BUILD)/Runtime.icns
+$(CLI): $(CORE) Sources/CLI/main.swift Makefile | $(BUILD)
+	mkdir -p $(APP)/Contents/MacOS
+	$(SWIFTC) -O $(CORE) Sources/CLI/main.swift -o $@
+app: $(BIN) $(CLI) $(BUILD)/Runtime.icns
 	cp Info.plist $(APP)/Contents/Info.plist
 	cp $(BUILD)/Runtime.icns $(RESOURCES)/Runtime.icns
+	codesign --force --sign - --timestamp=none $(CLI)
 	codesign --force --sign - --timestamp=none $(APP)
 	codesign --verify --strict $(APP)

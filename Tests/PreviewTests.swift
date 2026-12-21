@@ -149,6 +149,43 @@ import Foundation
         check(!temperatureDemo.enabled, "return to live checks immediately")
         check(TemperatureBands(warning: 99, stop: 72).warning == 71, "ordered limits")
         check(TemperatureBands(warning: 0, stop: 300) == TemperatureBands(warning: 30, stop: 105), "limit bounds")
+        var power = PreviewSession()
+        power.applyPower(PowerSample(battery: 64, onBattery: true, lowPower: false))
+        check(power.readings.battery == 64 && power.readings.onBattery, "live power applies")
+        power.update { $0.battery = 10 }
+        power.useLivePower(false)
+        power.applyPower(PowerSample(battery: 90, onBattery: false, lowPower: false))
+        check(power.readings.battery == 10, "testing override ignores live power")
+        power.useLivePower(true)
+        power.applyPower(PowerSample(battery: 90, onBattery: false, lowPower: false))
+        power.start(seconds: 5400)
+        check(power.enabled && power.timer == "1:30:00", "command line start with duration")
+        power.extend(by: 1800)
+        check(power.timer == "2:00:00", "extend by any duration")
+        power.start(seconds: nil)
+        check(power.enabled && power.timer == "∞" && power.modeName == "until-stopped", "command line start until stopped")
+        power.turn(false)
+        check(power.reasonName == "stopped", "stop reason")
+        power.applyPower(PowerSample(battery: 15, onBattery: true, lowPower: false))
+        power.start(seconds: 60)
+        check(!power.enabled && power.reasonName == "battery-floor", "command line start respects the floor")
+
+        var registry = AgentRegistry()
+        check(registry.phase == nil, "no agents")
+        registry.report("a", .waiting, at: 0)
+        registry.report("b", .working, at: 0, pid: 42)
+        check(registry.phase == .working, "any working agent wins")
+        registry.prune(at: 10) { $0 != 42 }
+        check(registry.phase == .waiting && registry.entries.count == 1, "exited process is dropped")
+        registry.prune(at: AgentRegistry.staleAfter + 1) { _ in true }
+        check(registry.phase == nil, "silent agents expire")
+        registry.report("c", .working, at: 0)
+        registry.report("c", .idle, at: 1)
+        check(registry.entries.isEmpty, "done removes a session")
+        let command = RuntimeCommand(action: .agent, request: "r1", id: "s", phase: "working", pid: 7)
+        let decoded = try? JSONDecoder().decode(RuntimeCommand.self, from: JSONEncoder().encode(command))
+        check(decoded == command, "command round trip")
+
         for name in failed { print("FAIL  \(name)") }
         print("\(count - failed.count)/\(count) checks passed")
         if !failed.isEmpty { exit(1) }

@@ -11,7 +11,9 @@ struct Hourglass: View {
     var tint = Color.runtimeBlue
     var filled = true
     var small = false
-    var countdown = false
+    // Finish animation: drain moves the top sand to the bottom, turn rotates the glass (0…1 each).
+    var drain = 0.0
+    var turn = 0.0
     var body: some View {
         Canvas { context, size in
             let unit = size.width / 100
@@ -29,21 +31,27 @@ struct Hourglass: View {
             wedge.addQuadCurve(to: CGPoint(x: 21, y: 9), control: CGPoint(x: 14, y: 9))
             wedge.closeSubpath()
             let lower = wedge.applying(flipped)
+            if turn > 0 {
+                context.translateBy(x: 50, y: 50)
+                context.rotate(by: .degrees(180 * min(1, turn)))
+                context.translateBy(x: -50, y: -50)
+            }
             if filled {
-                context.fill(wedge, with: ink)
-                if countdown {
-                    context.stroke(lower, with: ink, style: pen)
-                } else {
-                    context.fill(lower, with: ink)
-                    if !small {
-                        var cut = Path()
-                        cut.move(to: CGPoint(x: 50, y: 66.5))
-                        cut.addLine(to: CGPoint(x: 64.5, y: 81))
-                        cut.addLine(to: CGPoint(x: 35.5, y: 81))
-                        context.blendMode = .clear
-                        context.fill(cut, with: ink)
+                // Half-full glass: sand in the top bulb, the bottom bulb outlined.
+                let level = 9 + 37 * min(1, max(0, drain))
+                context.drawLayer { top in
+                    top.clip(to: Path(CGRect(x: 0, y: level, width: 100, height: 50 - level)))
+                    top.fill(wedge, with: ink)
+                }
+                if drain > 0 {
+                    let pile = 91 - 37 * min(1, drain)
+                    context.drawLayer { bottom in
+                        bottom.clip(to: Path(CGRect(x: 0, y: pile, width: 100, height: 100 - pile)))
+                        bottom.fill(lower, with: ink)
                     }
                 }
+                context.stroke(wedge, with: ink, style: pen)
+                context.stroke(lower, with: ink, style: pen)
             } else {
                 context.stroke(wedge, with: ink, style: pen)
                 context.stroke(lower, with: ink, style: pen)
@@ -67,10 +75,13 @@ struct RuntimeIcon: View {
 }
 
 @MainActor enum StatusArt {
-    static func image(for state: PreviewSession) -> NSImage {
-        let template = !state.enabled && !state.warning
-        let tint: Color = template ? .black : (state.warning ? .coral : .runtimeBlue)
-        let glyph = Hourglass(tint: tint, filled: state.enabled, small: true, countdown: state.enabled && state.deadline != nil)
+    static func image(for state: PreviewSession, finish: Double? = nil) -> NSImage {
+        let template = finish == nil && !state.enabled && !state.warning
+        let tint: Color = template ? .black : (finish == nil && state.warning ? .coral : .runtimeBlue)
+        let f = finish ?? 0
+        let turn = f < 0.6 ? 0 : (f - 0.6) / 0.4
+        let glyph = Hourglass(tint: tint, filled: state.enabled || finish != nil, small: true,
+                              drain: min(1, f / 0.6), turn: turn * turn * (3 - 2 * turn))
             .frame(width: 18, height: 18)
         let renderer = ImageRenderer(content: glyph)
         renderer.scale = 3
