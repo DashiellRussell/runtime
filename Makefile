@@ -9,6 +9,8 @@ ACTIVITY := $(wildcard Sources/Activity/*.swift)
 DAEMONS := $(APP)/Contents/Library/LaunchDaemons
 # Leave empty for an ad hoc signature; set to a "Developer ID Application: …" or "Apple Development: …" identity to sign for real.
 SIGN ?= -
+# Rising per build so macOS swaps in a new widget extension rather than keeping the old one running.
+BUILD_NUMBER := $(shell date +%Y%m%d%H%M)
 RESOURCES := $(APP)/Contents/Resources
 SWIFTC := xcrun swiftc -swift-version 6 -strict-concurrency=complete -warnings-as-errors -target $(shell uname -m)-apple-macosx14.0 -module-cache-path $(BUILD)/ModuleCache
 CORE := $(wildcard Sources/RuntimeCore/*.swift)
@@ -42,11 +44,13 @@ $(HELPER): $(CORE) Sources/Helper/main.swift Makefile | $(BUILD)
 $(WIDGETS_BIN): $(ACTIVITY) Sources/Widgets/RuntimeWidgets.swift Sources/Runtime/Hourglass.swift Resources/Widgets-Info.plist Makefile | $(BUILD)
 	mkdir -p $(WIDGETS)/Contents/MacOS
 	cp Resources/Widgets-Info.plist $(WIDGETS)/Contents/Info.plist
+	/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(BUILD_NUMBER)" $(WIDGETS)/Contents/Info.plist
 	xcrun swiftc -swift-version 6 -target $(shell uname -m)-apple-macosx27.3 -module-cache-path $(BUILD)/ModuleCache -O -parse-as-library -application-extension -module-name RuntimeWidgets $(ACTIVITY) Sources/Widgets/RuntimeWidgets.swift Sources/Runtime/Hourglass.swift -Xlinker -e -Xlinker _NSExtensionMain -o $@
 app: $(BIN) $(CLI) $(HELPER) $(WIDGETS_BIN) $(BUILD)/Runtime.icns
 	mkdir -p $(DAEMONS)
 	cp Resources/local.runtime.helper.plist $(DAEMONS)/
 	cp Info.plist $(APP)/Contents/Info.plist
+	/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(BUILD_NUMBER)" $(APP)/Contents/Info.plist
 	cp $(BUILD)/Runtime.icns $(RESOURCES)/Runtime.icns
 	codesign --force --sign "$(SIGN)" --timestamp=none --options runtime $(CLI)
 	codesign --force --sign "$(SIGN)" --timestamp=none --options runtime --identifier local.runtime.helper $(HELPER)
