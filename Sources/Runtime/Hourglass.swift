@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 
 extension Color {
+    // Matches the light-mode button fill, so the menu bar icon reads as the same colour.
+    static let menuBlue = Color(red: 0.0, green: 0.52, blue: 1.0)
     static let runtimeBlue = Color(red: 115/255, green: 187/255, blue: 1)
     static let coral = Color(red: 1, green: 122/255, blue: 92/255)
     static let healthy = Color(red: 127/255, green: 227/255, blue: 166/255)
@@ -77,7 +79,7 @@ struct RuntimeIcon: View {
 @MainActor enum StatusArt {
     static func image(for state: PreviewSession, finish: Double? = nil) -> NSImage {
         let template = finish == nil && !state.enabled && !state.warning
-        let tint: Color = template ? .black : (finish == nil && state.warning ? .coral : .runtimeBlue)
+        let tint: Color = template ? .black : (finish == nil && state.warning ? .coral : .menuBlue)
         let f = finish ?? 0
         let turn = f < 0.6 ? 0 : (f - 0.6) / 0.4
         let glyph = Hourglass(tint: tint, filled: state.enabled || finish != nil, small: true,

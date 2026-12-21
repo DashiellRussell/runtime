@@ -47,7 +47,7 @@ struct RuntimeSettings: View {
         .foregroundStyle(p.ink)
         .background {
             if opaque { p.solid }
-            else { Rectangle().fill(.ultraThinMaterial) }
+            else { GlassBackdrop(shape: Rectangle()) }
         }
         .ignoresSafeArea()
     }
@@ -100,7 +100,7 @@ struct RuntimeSettings: View {
                 Text("Temperature limits").font(.system(size: 14, weight: .semibold))
                 Spacer()
                 Button("Reset limits") { model.setBands(TemperatureBands()) }
-                    .buttonStyle(Press()).foregroundStyle(p.accent).font(.system(size: 12))
+                    .buttonStyle(Press(plate: true)).foregroundStyle(p.accent).font(.system(size: 12))
             }
             VStack(spacing: 10) {
                 level("Warn at", value: limits.warning, range: 30...(limits.stop - 1)) {
@@ -177,7 +177,7 @@ private struct SimulationControls: View {
                     .foregroundStyle(p.secondary).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
                 if !session.livePower {
                     Spacer()
-                    Button("Use live readings") { session.useLivePower(true) }.buttonStyle(Press()).foregroundStyle(p.accent)
+                    Button("Use live readings") { session.useLivePower(true) }.buttonStyle(Press(plate: true)).foregroundStyle(p.accent)
                 }
             }
             Spacer()
@@ -202,7 +202,7 @@ private struct SimulationControls: View {
                 if session.liveThermal {
                     Text("Currently live").font(.caption).foregroundStyle(p.secondary)
                 } else {
-                    Button("Use live readings") { session.useLiveThermal(true) }.buttonStyle(Press()).foregroundStyle(p.accent)
+                    Button("Use live readings") { session.useLiveThermal(true) }.buttonStyle(Press(plate: true)).foregroundStyle(p.accent)
                 }
             }.padding(.bottom, 6)
             Segments(items: Heat.allCases, selection: session.heat, label: { $0.rawValue }) { heat in
@@ -221,7 +221,7 @@ private struct SimulationControls: View {
                 Spacer()
                 Button("Jump to last 10s") { session.skipToEnd() }
                     .disabled(!session.canExtend).opacity(session.canExtend ? 1 : 0.4)
-            }.buttonStyle(Press()).frame(height: 23)
+            }.buttonStyle(Press(plate: true)).frame(height: 23)
         }
     }
 }

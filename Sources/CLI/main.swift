@@ -100,9 +100,7 @@ let encoder: JSONEncoder = {
 @MainActor func describe(_ s: RuntimeStatus) -> String {
     var line = s.status
     if s.awake, let end = s.endsAt {
-        let left = max(0, Int(end.timeIntervalSinceNow.rounded()))
-        line += String(format: " (ends %@, %d:%02d:%02d left)", DateFormatter.localizedString(from: end, dateStyle: .none, timeStyle: .short),
-                       left / 3600, left % 3600 / 60, left % 60)
+        line += " (ends " + DateFormatter.localizedString(from: end, dateStyle: .none, timeStyle: .short) + ")"
     }
     var details = ["battery \(s.battery)%\(s.onBattery ? " on battery" : " on AC")", "thermal \(s.heat.lowercased())"]
     if let cpu = s.cpuCelsius { details.append(String(format: "CPU %.0f °C", cpu)) }

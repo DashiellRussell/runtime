@@ -39,7 +39,7 @@ struct Panel: View {
                 shape.fill(p.dark ? Color(red: 0.115, green: 0.12, blue: 0.15).opacity(0.83)
                                   : Color(red: 0.98, green: 0.98, blue: 1.0).opacity(0.81))
             } else {
-                shape.fill(.ultraThinMaterial)
+                GlassBackdrop(shape: shape)
             }
             shape.fill(LinearGradient(colors: [.white.opacity(p.dark ? 0.035 : 0.20), .clear],
                                       startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -226,6 +226,6 @@ struct Panel: View {
             }.keyboardShortcut(",", modifiers: .command)
             Spacer()
             Button("Quit Runtime") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q", modifiers: .command)
-        }.foregroundStyle(p.secondary).buttonStyle(Press()).font(.system(size: 11)).padding(.horizontal, 3)
+        }.foregroundStyle(p.secondary).buttonStyle(Press(plate: true)).font(.system(size: 11)).padding(.horizontal, 3)
     }
 }

@@ -1,5 +1,11 @@
 import SwiftUI
 
+// @State needs the SwiftUI macro plugin, which only ships with Xcode; a tiny observable works everywhere.
+@MainActor final class Hover<Value: Equatable>: ObservableObject {
+    @Published var value: Value
+    init(_ value: Value) { self.value = value }
+}
+
 struct Palette {
     let dark: Bool
     init(_ scheme: ColorScheme) { dark = scheme == .dark }
@@ -67,27 +73,74 @@ struct GlassPill: ViewModifier {
     }
 }
 
+// Hover lifts a button slightly and brightens it; plate adds a soft capsule behind text-only buttons.
 struct Press: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) var reduced
+    var plate = false
     func makeBody(configuration: Configuration) -> some View {
+        PressBody(configuration: configuration, plate: plate)
+    }
+}
+
+private struct PressBody: View {
+    let configuration: ButtonStyleConfiguration
+    let plate: Bool
+    @StateObject private var hover = Hover(false)
+    private var hovering: Bool { hover.value }
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    var body: some View {
+        let hot = hovering && enabled
+        let pressed = configuration.isPressed
         configuration.label
-            .opacity(configuration.isPressed ? 0.64 : 1)
-            .scaleEffect(configuration.isPressed && !reduced ? 0.96 : 1)
-            .animation(reduced ? .easeInOut(duration: 0.12) : .spring(response: 0.31, dampingFraction: 0.72),
-                       value: configuration.isPressed)
+            .background {
+                if plate {
+                    Capsule().fill(Palette(scheme).faint).padding(.horizontal, -7).padding(.vertical, -3)
+                        .opacity(hot ? 1 : 0)
+                }
+            }
+            .brightness(hot && !pressed ? (scheme == .dark ? 0.07 : 0.04) : 0)
+            .opacity(pressed ? 0.64 : 1)
+            .scaleEffect(reduced ? 1 : (pressed ? 0.96 : (hot && !plate ? 1.035 : 1)))
+            .onHover { hover.value = $0 }
+            .animation(reduced ? .easeInOut(duration: 0.12) : .spring(response: 0.28, dampingFraction: 0.7), value: hot)
+            .animation(reduced ? .easeInOut(duration: 0.12) : .spring(response: 0.31, dampingFraction: 0.72), value: pressed)
+    }
+}
+
+// Liquid Glass on macOS 26 and later, the frosted material before that.
+struct GlassBackdrop<S: Shape>: View {
+    let shape: S
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        if #available(macOS 26, *) {
+            Color.clear.glassEffect(.regular, in: shape)
+        } else {
+            shape.fill(.ultraThinMaterial)
+        }
     }
 }
 
 struct SwitchStyle: ToggleStyle {
     var large = false
+    func makeBody(configuration: Configuration) -> some View {
+        SwitchBody(configuration: configuration, large: large)
+    }
+}
+
+private struct SwitchBody: View {
+    let configuration: ToggleStyleConfiguration
+    var large: Bool
+    @StateObject private var hover = Hover(false)
+    private var hovering: Bool { hover.value }
     @Environment(\.colorScheme) var scheme
     @Environment(\.accessibilityReduceMotion) var reduced
-    func makeBody(configuration: Configuration) -> some View {
+    var body: some View {
         let w: CGFloat = large ? 40 : 28
         let h: CGFloat = large ? 23 : 17
         let isOn = configuration.isOn
         return Button {
-            configuration.isOn.toggle()
+            configuration.$isOn.wrappedValue.toggle()
         } label: {
             HStack(spacing: 8) {
                 if !large {
@@ -104,8 +157,11 @@ struct SwitchStyle: ToggleStyle {
                         thumb(h).offset(x: (isOn ? 1 : -1)*(w-h)/2)
                     }
                 }.frame(width: w, height: h)
+                    .brightness(hovering ? (scheme == .dark ? 0.06 : -0.03) : 0)
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
+            .onHover { hover.value = $0 }
+            .animation(.easeOut(duration: 0.15), value: hovering)
             .animation(reduced ? .easeInOut(duration: 0.16) : .spring(response: 0.44, dampingFraction: 0.71), value: isOn)
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }.toggleStyle(.switch)
@@ -113,6 +169,7 @@ struct SwitchStyle: ToggleStyle {
     }
     private func thumb(_ h: CGFloat) -> some View {
         Circle().fill(.white).frame(width: h - 4, height: h - 4)
+            .scaleEffect(hovering && !reduced ? 1.08 : 1)
             .shadow(color: .black.opacity(0.18), radius: 1.5, y: 1)
     }
 }
@@ -124,6 +181,8 @@ struct Segments<Option: Hashable>: View {
     var pick: (Option) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorScheme) private var scheme
+    @StateObject private var hover = Hover<Option?>(nil)
+    private var hovered: Option? { hover.value }
     private var index: Int { items.firstIndex(of: selection) ?? -1 }
 
     private func selectionPill(_ p: Palette) -> some View {
@@ -146,10 +205,19 @@ struct Segments<Option: Hashable>: View {
                 } label: {
                     Text(label(item))
                         .font(.system(size: label(item) == "∞" ? 17 : 11.5, weight: .semibold))
-                        .foregroundStyle(chosen ? p.ink : p.secondary)
+                        .foregroundStyle(chosen || hovered == item ? p.ink : p.secondary)
                         .lineLimit(1).minimumScaleFactor(0.80)
                         .frame(minWidth: 0, maxWidth: .infinity).frame(height: 25)
+                        .background {
+                            if !chosen {
+                                Capsule().fill(p.faint).opacity(hovered == item ? 1 : 0)
+                            }
+                        }
                         .contentShape(Rectangle())
+                        .onHover { inside in
+                            if inside { hover.value = item } else if hover.value == item { hover.value = nil }
+                        }
+                        .animation(.easeOut(duration: 0.15), value: hovered)
                 }.buttonStyle(.plain)
                     .accessibilityLabel(label(item) == "∞" ? "Until stopped" : label(item))
                     .accessibilityAddTraits(chosen ? .isSelected : [])
