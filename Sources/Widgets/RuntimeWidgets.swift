@@ -18,28 +18,14 @@ struct RuntimeLiveActivity: Widget {
         } dynamicIsland: { context in
             let state = context.state
             return DynamicIsland {
-                // Expanded: no app logo, per the mockups.
-                DynamicIslandExpandedRegion(.leading) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(state.title).font(.system(size: 17, weight: .semibold)).lineLimit(1)
-                        Text(state.detail).font(.system(size: 13.5)).foregroundStyle(.secondary)
-                            .lineLimit(1).minimumScaleFactor(0.85)
-                    }.padding(.leading, 6).padding(.top, 4)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    ClockText(state: state, size: 34).foregroundStyle(state.tint).padding(.trailing, 6).padding(.top, 2)
-                }
+                // Expanded: one full-width card laid out like the mockup, no app logo.
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack(spacing: 10) {
-                        Text(state.stats).font(.system(size: 13.5)).foregroundStyle(.secondary).monospacedDigit()
-                        Spacer()
-                        ActionButtons(state: state)
-                    }.padding(.horizontal, 6).padding(.top, 12).padding(.bottom, 6)
+                    ExpandedCard(state: state)
                 }
             } compactLeading: {
                 Glyph(state: state).frame(width: 16, height: 16)
             } compactTrailing: {
-                ClockText(state: state, size: 14).foregroundStyle(state.tint).frame(maxWidth: 70)
+                ClockText(state: state, size: 14).foregroundStyle(state.clockColor).frame(maxWidth: 70)
             } minimal: {
                 Glyph(state: state).frame(width: 16, height: 16)
             }
@@ -55,6 +41,8 @@ extension RuntimeState {
         if kind == .finished { return .white.opacity(0.85) }
         return .runtimeBlue
     }
+    // The countdown is white, as in the mockup; coral only when it needs attention.
+    var clockColor: Color { warning || kind == .agentWaiting ? .coral : .white }
     var title: String {
         switch kind {
         case .timed, .untilStopped: "Keeping Mac awake"
@@ -62,6 +50,53 @@ extension RuntimeState {
         case .agentWaiting: "Claude is waiting for you"
         case .finished: "Sleep allowed again"
         }
+    }
+}
+
+private let secondaryGrey = Color(red: 0.63, green: 0.63, blue: 0.65)
+private let pillGrey = Color(red: 0.17, green: 0.17, blue: 0.18)
+
+// Title and status beside the timer, a time-left bar, then readings and buttons.
+struct ExpandedCard: View {
+    let state: RuntimeState
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(state.title).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Text(state.detail).font(.system(size: 13)).foregroundStyle(secondaryGrey)
+                        .lineLimit(1).minimumScaleFactor(0.85)
+                }
+                Spacer(minLength: 8)
+                ClockText(state: state, size: 32).foregroundStyle(state.clockColor)
+            }
+            TimeBar(state: state)
+            HStack(spacing: 8) {
+                Text(state.stats).font(.system(size: 13)).foregroundStyle(secondaryGrey)
+                    .monospacedDigit().lineLimit(1)
+                Spacer(minLength: 8)
+                ActionButtons(state: state)
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
+    }
+}
+
+// Time left for a timed session (the system moves it on its own); full otherwise.
+struct TimeBar: View {
+    let state: RuntimeState
+    var body: some View {
+        Group {
+            if state.kind == .timed, let end = state.endsAt, end > state.startedAt, end > .now {
+                ProgressView(timerInterval: state.startedAt...end, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
+            } else {
+                ProgressView(value: state.kind == .finished ? 0 : 1)
+            }
+        }
+        .progressViewStyle(.linear)
+        .tint(state.tint)
+        .labelsHidden()
     }
 }
 
@@ -94,7 +129,7 @@ struct ClockText: View {
                 Text("Done")
             }
         }
-        .font(.system(size: size, weight: .semibold, design: .rounded))
+        .font(.system(size: size, weight: .semibold))
         .monospacedDigit()
         .multilineTextAlignment(.trailing)
         .lineLimit(1)
@@ -108,21 +143,21 @@ struct ActionButtons: View {
         HStack(spacing: 6) {
             switch state.kind {
             case .finished:
-                pill("Start again", RuntimeURL.start, accent: true)
+                pill("Start again", RuntimeURL.start, accent: false)
             case .timed:
-                pill("+1 hr", RuntimeURL.extend, accent: false)
-                pill("Stop", RuntimeURL.stop, accent: true)
+                pill("+1 hr", RuntimeURL.extend, accent: true)
+                pill("Stop", RuntimeURL.stop, accent: false)
             default:
-                pill("Stop", RuntimeURL.stop, accent: true)
+                pill("Stop", RuntimeURL.stop, accent: false)
             }
         }
     }
     private func pill(_ title: String, _ url: URL, accent: Bool) -> some View {
         Link(destination: url) {
-            Text(title).font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(accent ? Color.black : .white)
-                .padding(.horizontal, 14).frame(height: 30)
-                .background(Capsule().fill(accent ? state.tint : Color.white.opacity(0.16)))
+            Text(title).font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 16).frame(height: 32)
+                .background(Capsule().fill(accent ? state.tint : pillGrey))
         }
     }
 }
@@ -139,7 +174,7 @@ struct BannerView: View {
                     .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
-            ClockText(state: state, size: 22).foregroundStyle(state.tint)
+            ClockText(state: state, size: 24).foregroundStyle(state.clockColor)
         }
         .padding(14)
         .foregroundStyle(.white)
