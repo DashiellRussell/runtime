@@ -39,7 +39,7 @@ extension RuntimeState {
     var tint: Color {
         if warning || kind == .agentWaiting { return .coral }
         if kind == .finished { return .white.opacity(0.85) }
-        return .runtimeBlue
+        return .menuBlue
     }
     // The countdown is white, as in the mockup; coral only when it needs attention.
     var clockColor: Color { warning || kind == .agentWaiting ? .coral : .white }
