@@ -7,7 +7,9 @@ import Combine
 
     var body: some Scene {
         MenuBarExtra {
-            Panel(session: $controller.session, openSettings: controller.showSettings)
+            Panel(session: $controller.session, openSettings: controller.showSettings,
+                  lidClosed: Binding(get: { controller.lidClosed }, set: { controller.setLidClosed($0) }),
+                  lidSubtitle: controller.lidSubtitle)
                 .onAppear { controller.setPanelVisible(true) }
                 .onDisappear { controller.setPanelVisible(false) }
         } label: {

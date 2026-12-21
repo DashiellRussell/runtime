@@ -2,7 +2,21 @@
 
 A macOS menu bar app that keeps your Mac awake on a timer, until you stop it, or while Claude agents are working. It lets the Mac sleep again when the battery falls below a floor you set, when it runs hot, or when Low Power Mode is on.
 
-It holds a standard macOS idle-sleep assertion, so the display can still sleep, closing the lid still sleeps the Mac, and macOS drops the hold automatically if Runtime quits or crashes. Staying awake with the lid closed needs a privileged helper and isn't built yet. See [PLAN.md](PLAN.md) for the architecture and milestones.
+It holds a standard macOS idle-sleep assertion, so the display can still sleep, closing the lid still sleeps the Mac, and macOS drops the hold automatically if Runtime quits or crashes. See [PLAN.md](PLAN.md) for the architecture and milestones.
+
+## Lid closed
+
+"Stay awake with lid closed" installs `runtime-helper`, a launchd daemon that runs as root and does one thing: turn system sleep off (`pmset disablesleep`) while a session runs. macOS asks you to allow it in System Settings › General › Login Items.
+
+The helper only keeps sleep off while the app holds a lease of at most 90 seconds, renewed every 15. Sleep comes back on its own when:
+
+- the session ends, or the app quits, hangs or crashes (the lease lapses or the connection drops)
+- the battery falls below your floor, or macOS reports serious or critical heat (the helper checks both itself every 5 seconds)
+- the helper is stopped, or restarts after a crash or a reboot (a marker file records that it turned sleep off)
+
+To test it without root: `runtime-helper --dry-run --mach <name>` keeps the setting in memory, and the app talks to it when launched with `RUNTIME_HELPER_DEV=<name>`.
+
+With an ad hoc signature the helper accepts clients by bundle identifier only. Build with `make SIGN="Developer ID Application: …"` (or an Apple Development identity) and it also requires the client to carry the same team ID.
 
 Settings › General can start a session when you plug in, stop it when you unplug, and open Runtime at login.
 

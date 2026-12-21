@@ -11,6 +11,8 @@ struct Panel: View {
     @FocusState private var typing: Bool
     @Binding var session: PreviewSession
     var openSettings: () -> Void = {}
+    var lidClosed: Binding<Bool> = .constant(false)
+    var lidSubtitle: String? = nil
     @Environment(\.colorScheme) var scheme
     @Environment(\.accessibilityReduceMotion) var reduced
     @Environment(\.accessibilityReduceTransparency) var opaque
@@ -67,6 +69,7 @@ struct Panel: View {
         if !session.enabled || session.atFloor { return session.status }
         if session.finishing { return "Letting go" }
         if session.warm { return "Temperature warning" }
+        if let lidSubtitle { return lidSubtitle }
         if session.agents { return session.agent == .waiting ? "Claude is waiting for you" : "Claude is working" }
         return "Awake · Keep the lid open"
     }
@@ -167,9 +170,8 @@ struct Panel: View {
 
     private var options: some View {
         VStack(spacing: 0) {
-            option("macbook", "Stay awake with lid closed", .constant(false))
-                .disabled(true).opacity(0.45)
-                .help("Needs a privileged helper. Coming in a later build.")
+            option("macbook", "Stay awake with lid closed", lidClosed)
+                .help("Uses a helper that turns system sleep off only while a session runs.")
             divider
             option("terminal", "Agent mode", Binding(get: { session.agents }, set: { session.setAgents($0) }))
             divider

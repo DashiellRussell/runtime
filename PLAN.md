@@ -20,3 +20,8 @@ The Sand hourglass is blue during a session, coral on a warning and outlined whe
 4. **Agents** — bundled runtime CLI, per-session events over user XPC, bounded grace period, installable hooks snippet. Test overlapping sessions, missed exits and waiting.
 5. **Live Activity** — ActivityKit and WidgetKit on macOS 27.3+ where enabled. Test compact and expanded views, actions and menu-only fallback.
 6. **Release** — login choice, full settings, accessibility, Developer ID signing and notarization. Test a clean install, update and removal.
+
+## Status (2026-12-21)
+
+- Lid open: done. Idle-sleep assertion, released by macOS if the app exits.
+- Lid closed: helper built (`Sources/Helper`), lease rules in `Sources/RuntimeCore/Lease.swift` with tests. Verified in dry-run under launchd: hold, client disconnect, client SIGKILL, lease lapse, unsafe floor, explicit release, helper SIGTERM, helper SIGKILL then relaunch. Not yet verified: real `pmset` writes as root, SMAppService registration with an ad hoc signature, and an actual lid close.

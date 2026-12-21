@@ -186,6 +186,25 @@ import Foundation
         let decoded = try? JSONDecoder().decode(RuntimeCommand.self, from: JSONEncoder().encode(command))
         check(decoded == command, "command round trip")
 
+        var lease = Lease()
+        let ac = PowerSample(battery: 80, onBattery: false, lowPower: false)
+        check(lease.decision(at: 0, power: ac, heat: .nominal) == .release(.off), "no lease, no hold")
+        lease.grant(LeaseTerms(seconds: 45, floor: 20, protectFromHeat: true), at: 100)
+        check(lease.decision(at: 120, power: ac, heat: .nominal) == .hold, "lease holds")
+        check(lease.decision(at: 145, power: ac, heat: .nominal) == .release(.expired), "lease lapses without renewal")
+        lease.grant(LeaseTerms(seconds: 100_000, floor: 20, protectFromHeat: true), at: 0)
+        check(lease.decision(at: 91, power: ac, heat: .nominal) == .release(.expired), "grant is capped at 90 seconds")
+        lease.grant(LeaseTerms(seconds: 45, floor: 20, protectFromHeat: true), at: 0)
+        check(lease.decision(at: 1, power: ac, heat: .serious) == .release(.thermal), "helper checks heat itself")
+        check(lease.decision(at: 1, power: PowerSample(battery: 15, onBattery: true, lowPower: false), heat: .nominal) == .release(.battery), "helper checks battery itself")
+        check(lease.decision(at: 1, power: nil, heat: .nominal) == .release(.invalidData), "missing readings release")
+        lease.grant(LeaseTerms(seconds: 45, floor: 3, protectFromHeat: true), at: 0)
+        check(lease.decision(at: 1, power: ac, heat: .nominal) == .release(.invalidData), "bad floor releases")
+        lease.grant(LeaseTerms(seconds: 45, floor: 20, protectFromHeat: false), at: 0)
+        check(lease.decision(at: 1, power: ac, heat: .serious) == .hold && lease.decision(at: 1, power: ac, heat: .critical) == .release(.thermal), "critical heat always releases")
+        lease.revoke()
+        check(lease.decision(at: 1, power: ac, heat: .nominal) == .release(.off), "revoke releases")
+
         for name in failed { print("FAIL  \(name)") }
         print("\(count - failed.count)/\(count) checks passed")
         if !failed.isEmpty { exit(1) }

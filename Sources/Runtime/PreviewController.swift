@@ -14,6 +14,7 @@ import ServiceManagement
                 if !session.enabled, [.expired, .idle].contains(session.stopped) { playFinish() }
             }
             if session.enabled { sleepGuard.hold("Runtime is keeping this Mac awake") } else { sleepGuard.release() }
+            syncLid()
             if session.enabled != oldValue.enabled || session.stopped != oldValue.stopped
                 || session.preset != oldValue.preset || session.deadline != oldValue.deadline {
                 writeStatus()
@@ -27,6 +28,10 @@ import ServiceManagement
     @Published var stopOnBattery = UserDefaults.standard.bool(forKey: "stopOnBattery") {
         didSet { UserDefaults.standard.set(stopOnBattery, forKey: "stopOnBattery"); refreshPolling() }
     }
+    // Stay awake with the lid closed, through the privileged helper.
+    @Published private(set) var lidClosed = UserDefaults.standard.bool(forKey: "lidClosed")
+    let lid = LidHelper()
+    private var lidWatch: AnyCancellable?
     @Published private(set) var openAtLogin = SMAppService.mainApp.status == .enabled
     @Published private(set) var loginNote: String?
     private var lastPower: PowerSample?
@@ -51,8 +56,47 @@ import ServiceManagement
             let text = note.userInfo?["json"] as? String
             MainActor.assumeIsolated { self?.handle(text) }
         }
+        lid.refresh()
+        lidWatch = lid.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.objectWillChange.send(); self?.writeStatus() } }
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.lid.release() }
+        }
         writeStatus()
         refreshPolling()
+    }
+
+    // MARK: Lid closed
+
+    func setLidClosed(_ on: Bool) {
+        lidClosed = on
+        UserDefaults.standard.set(on, forKey: "lidClosed")
+        if on && !lid.installed { lid.install() }
+        syncLid()
+    }
+
+    func removeLidHelper() {
+        setLidClosed(false)
+        lid.uninstall()
+    }
+
+    private func syncLid() {
+        if session.enabled && lidClosed {
+            lid.keepHolding(floor: session.floor, protectFromHeat: session.protectFromHeat)
+        } else {
+            lid.release()
+        }
+    }
+
+    var lidSubtitle: String? {
+        guard lidClosed else { return nil }
+        return switch lid.state {
+        case .holding: "Awake · Lid can close"
+        case .needsApproval: "Allow the helper in Login Items"
+        case .failed(let why): why
+        case .off, .ready: nil
+        }
     }
 
     // MARK: Power and login
@@ -122,7 +166,7 @@ import ServiceManagement
             battery: s.readings.battery, onBattery: s.readings.onBattery, lowPower: s.readings.lowPower,
             heat: s.heat.rawValue, cpuCelsius: s.temperatures?.cpu, gpuCelsius: s.temperatures?.gpu,
             batteryFloor: s.floor, warnCelsius: s.bands.warning, stopCelsius: s.bands.stop,
-            agents: agents.entries.mapValues { $0.phase == .working ? "working" : "waiting" }, closedLid: false)
+            agents: agents.entries.mapValues { $0.phase == .working ? "working" : "waiting" }, closedLid: lid.state == .holding)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -209,6 +253,7 @@ import ServiceManagement
                 guard let self else { return }
                 let elapsed = origin.duration(to: .now).components
                 self.session.tick(base + Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18)
+                self.syncLid()
             }
         }
     }

@@ -78,8 +78,9 @@ struct RuntimeIcon: View {
 
 @MainActor enum StatusArt {
     static func image(for state: PreviewSession, finish: Double? = nil) -> NSImage {
-        let template = finish == nil && !state.enabled && !state.warning
-        let tint: Color = template ? .black : (finish == nil && state.warning ? .coral : .menuBlue)
+        // Menu bar ink (white on a dark bar) in every state except a heat or battery warning.
+        let template = finish != nil || !state.warning
+        let tint: Color = template ? .black : .coral
         let f = finish ?? 0
         let turn = f < 0.6 ? 0 : (f - 0.6) / 0.4
         let glyph = Hourglass(tint: tint, filled: state.enabled || finish != nil, small: true,
