@@ -37,6 +37,8 @@ import ServiceManagement
         didSet { UserDefaults.standard.set(showLiveActivity, forKey: "showLiveActivity"); syncActivity() }
     }
     private let mirror = LiveActivityMirror()
+    // While the Live Activity shows the countdown, the menu bar shows just the icon.
+    @Published private(set) var activityShowing = false
     private var sessionStarted = Date()
     private var lidWatch: AnyCancellable?
     @Published private(set) var openAtLogin = SMAppService.mainApp.status == .enabled
@@ -110,6 +112,8 @@ import ServiceManagement
         let stats = "\(r.battery)% · " + (r.lowPower ? "Low Power" : (r.onBattery ? "Battery" : "AC"))
         mirror.sync(.init(enabled: s.enabled, kind: kind, startedAt: sessionStarted, endsAt: end,
                           warning: s.warning, detail: detail, stats: stats), enabled: showLiveActivity)
+        let showing = s.enabled && mirror.showing
+        if showing != activityShowing { activityShowing = showing }
     }
 
     // MARK: Lid closed

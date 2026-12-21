@@ -26,6 +26,16 @@ import ActivityKit
     private var activity: AnyObject?
     #endif
 
+    // True while this run's activity is on screen (not ended or dismissed by the person).
+    var showing: Bool {
+        #if canImport(ActivityKit)
+        guard #available(macOS 27.3, *), let current = activity as? Activity<RuntimeActivityAttributes> else { return false }
+        return current.activityState == .active || current.activityState == .stale
+        #else
+        return false
+        #endif
+    }
+
     // Activities outlive the app, so a previous run's activity would keep showing its old timer.
     func endLeftovers() {
         #if canImport(ActivityKit)

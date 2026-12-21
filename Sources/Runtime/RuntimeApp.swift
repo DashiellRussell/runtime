@@ -18,7 +18,7 @@ import Combine
             Image(nsImage: art)
                 .renderingMode(art.isTemplate ? .template : .original)
                 .accessibilityLabel("Runtime, " + s.status)
-            if !s.barText.isEmpty {
+            if !s.barText.isEmpty && !controller.activityShowing {
                 Text(s.barText).monospacedDigit()
             }
         }
