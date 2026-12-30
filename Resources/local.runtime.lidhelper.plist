@@ -2,12 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>Label</key><string>local.runtime.lid</string>
+    <key>Label</key><string>local.runtime.lidhelper</string>
     <key>BundleProgram</key><string>Contents/MacOS/runtime-helper</string>
     <key>MachServices</key>
-    <dict><key>local.runtime.lid</key><true/></dict>
+    <dict><key>local.runtime.lidhelper</key><true/></dict>
     <key>AssociatedBundleIdentifiers</key>
-    <array><string>local.runtime.preview</string></array>
+    <array><string>local.runtime.app</string></array>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ProcessType</key><string>Background</string>

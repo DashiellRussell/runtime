@@ -13,12 +13,17 @@ import ServiceManagement
                 else { clockTask?.cancel(); clockTask = nil }
                 if !session.enabled, [.expired, .idle].contains(session.stopped) { playFinish() }
             }
+            let problemBefore = sleepGuard.problem
             if session.enabled { sleepGuard.hold("Runtime is keeping this Mac awake") } else { sleepGuard.release() }
             if session.enabled && !oldValue.enabled { sessionStarted = Date() }
+            if session.protectFromHeat != oldValue.protectFromHeat {
+                UserDefaults.standard.set(session.protectFromHeat, forKey: "protectFromHeat")
+            }
             syncLid()
             syncActivity()
             if session.enabled != oldValue.enabled || session.stopped != oldValue.stopped
-                || session.preset != oldValue.preset || session.deadline != oldValue.deadline {
+                || session.preset != oldValue.preset || session.deadline != oldValue.deadline
+                || sleepGuard.problem != problemBefore {
                 writeStatus()
             }
         }
@@ -60,6 +65,7 @@ import ServiceManagement
         let warning = defaults.object(forKey: "warningCelsius") as? Int ?? 75
         let stop = defaults.object(forKey: "stopCelsius") as? Int ?? 85
         session.setBands(TemperatureBands(warning: warning, stop: stop))
+        session.setHeatProtection(defaults.object(forKey: "protectFromHeat") as? Bool ?? true)
         applyPower(PowerReader.read())
         DistributedNotificationCenter.default().addObserver(forName: RuntimeLink.command, object: nil, queue: .main) { [weak self] note in
             let text = note.userInfo?["json"] as? String
@@ -69,6 +75,7 @@ import ServiceManagement
         lid.followMove()
         // After a move macOS forgets the helper entirely; register it again if the lid option is on.
         if lidClosed && lid.state == .off { lid.install() }
+        if lidClosed { lid.check() }
         followMoveForLogin()
         mirror.endLeftovers()
         lidWatch = lid.objectWillChange.sink { [weak self] _ in
@@ -142,6 +149,19 @@ import ServiceManagement
         }
     }
 
+    // What a running session can't do right now, so the menu bar can say so without being opened.
+    var problem: HoldProblem? {
+        guard session.enabled else { return nil }
+        if let problem = sleepGuard.problem { return problem }
+        guard lidClosed else { return nil }
+        return switch lid.state {
+        case .needsApproval: HoldProblem(short: "Keep lid open", detail: "Allow the helper in Login Items")
+        case .failed(let why): HoldProblem(short: "Keep lid open", detail: why)
+        case .off: HoldProblem(short: "Keep lid open", detail: "Lid helper isn’t installed")
+        case .ready, .holding: nil
+        }
+    }
+
     var lidSubtitle: String? {
         guard lidClosed else { return nil }
         return switch lid.state {
@@ -165,6 +185,7 @@ import ServiceManagement
     // Like the helper, the login item points at where the app was when it was turned on.
     private func followMoveForLogin() {
         let key = "loginRegisteredAt", here = Bundle.main.bundlePath
+        guard InstallLocation.isPermanent else { return }
         guard SMAppService.mainApp.status == .enabled || SMAppService.mainApp.status == .requiresApproval else { return }
         if UserDefaults.standard.string(forKey: key) != here {
             try? SMAppService.mainApp.unregister()
@@ -174,6 +195,7 @@ import ServiceManagement
     }
 
     func setOpenAtLogin(_ on: Bool) {
+        guard !on || InstallLocation.isPermanent else { loginNote = InstallLocation.advice + "."; return }
         if on { UserDefaults.standard.set(Bundle.main.bundlePath, forKey: "loginRegisteredAt") }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -228,7 +250,8 @@ import ServiceManagement
     private func writeStatus() {
         let s = session
         let status = RuntimeStatus(
-            request: lastRequest, awake: s.enabled && sleepGuard.held, mode: s.modeName, status: s.status,
+            request: lastRequest, awake: s.enabled && sleepGuard.held, mode: s.modeName,
+            status: problem?.detail ?? s.status,
             reason: s.reasonName, endsAt: s.enabled ? s.remaining.map { Date().addingTimeInterval($0) } : nil,
             battery: s.readings.battery, onBattery: s.readings.onBattery, lowPower: s.readings.lowPower,
             heat: s.heat.rawValue, cpuCelsius: s.temperatures?.cpu, gpuCelsius: s.temperatures?.gpu,
@@ -260,6 +283,7 @@ import ServiceManagement
     }
     func setPanelVisible(_ visible: Bool) {
         panelVisible = visible
+        if !visible { session.acknowledgeStop() }
         mirror.visible = visible
         if visible {
             // The menu's window isn't on screen yet when this runs, so try again a moment later too.

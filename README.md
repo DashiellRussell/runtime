@@ -1,8 +1,8 @@
 # Runtime
 
-A macOS menu bar app that keeps your Mac awake on a timer, until you stop it, or while Claude agents are working. It lets the Mac sleep again when the battery falls below a floor you set, when it runs hot, or when Low Power Mode is on.
+A macOS menu bar app that keeps your Mac and its screen on, on a timer, until you stop it, or while Claude agents are working. It lets the Mac sleep again when the battery falls below a floor you set, when it runs hot, or when Low Power Mode is on.
 
-It holds a standard macOS idle-sleep assertion, so the display can still sleep, closing the lid still sleeps the Mac, and macOS drops the hold automatically if Runtime quits or crashes. See [PLAN.md](PLAN.md) for the architecture and milestones.
+It holds standard macOS idle-sleep assertions for the system and the display. Closing the lid still sleeps the Mac, and macOS drops the holds automatically if Runtime quits or crashes. If macOS refuses a hold, or a cutoff ends a session early, the menu bar says so. See [PLAN.md](PLAN.md) for the architecture and milestones.
 
 ## Live Activity
 
@@ -22,7 +22,7 @@ To test it without root: `runtime-helper --dry-run --mach <name>` keeps the sett
 
 With an ad hoc signature the helper accepts clients by bundle identifier only. Build with `make SIGN="Developer ID Application: …"` (or an Apple Development identity) and it also requires the client to carry the same team ID.
 
-Keep Runtime in /Applications. The helper (launchd label `local.runtime.lid`) and the login item are registered against the app's location. If you move the app, it registers both again from the new place on its next launch, and macOS asks you to allow the helper again. If macOS still has the helper tied to an old copy, `sudo launchctl bootout system/local.runtime.lid` clears it before relaunching.
+Keep Runtime in /Applications. The helper (launchd label `local.runtime.lidhelper`) and the login item are registered against the app's location. If you move the app, it registers both again from the new place on its next launch, and macOS asks you to allow the helper again. If macOS still has the helper tied to an old copy, `sudo launchctl bootout system/local.runtime.lidhelper` clears it before relaunching.
 
 Settings › General can start a session when you plug in, stop it when you unplug, and open Runtime at login.
 
@@ -33,7 +33,7 @@ Requires macOS 14 or later and Swift 6 (Xcode or the Command Line Tools).
 ```sh
 make          # runs the tests, then builds .build/Runtime.app
 make previews # renders preview images into .build
-open .build/Runtime.app
+ditto .build/Runtime.app /Applications/Runtime.app  # macOS remembers where the helper was registered, so run it from here
 ```
 
 The app is signed ad hoc for local use.

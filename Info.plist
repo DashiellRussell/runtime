@@ -5,7 +5,7 @@
     <key>CFBundleDisplayName</key><string>Runtime</string>
     <key>CFBundleName</key><string>Runtime</string>
     <key>CFBundleExecutable</key><string>Runtime</string>
-    <key>CFBundleIdentifier</key><string>local.runtime.preview</string>
+    <key>CFBundleIdentifier</key><string>local.runtime.app</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>Runtime</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
@@ -16,7 +16,7 @@
     <key>NSSupportsLiveActivities</key><true/>
     <key>CFBundleURLTypes</key>
     <array><dict>
-        <key>CFBundleURLName</key><string>local.runtime.preview</string>
+        <key>CFBundleURLName</key><string>local.runtime.app</string>
         <key>CFBundleURLSchemes</key><array><string>runtime</string></array>
     </dict></array>
 </dict>

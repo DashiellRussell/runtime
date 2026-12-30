@@ -28,6 +28,16 @@ enum ReleaseReason: Equatable, Sendable {
         case .idle: "Agents finished"
         }
     }
+    // Shown in the menu bar when Runtime ended a session the user hadn't finished with.
+    var alert: String? {
+        switch self {
+        case .off, .expired, .idle: nil
+        case .battery: "Stopped · battery"
+        case .thermal: "Stopped · hot"
+        case .lowPower: "Stopped · Low Power"
+        case .disconnected, .invalidData: "Stopped · error"
+        }
+    }
 }
 
 struct Watchdog: Sendable {

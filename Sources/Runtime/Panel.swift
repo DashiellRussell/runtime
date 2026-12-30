@@ -13,6 +13,7 @@ struct Panel: View {
     var openSettings: () -> Void = {}
     var lidClosed: Binding<Bool> = .constant(false)
     var lidSubtitle: String? = nil
+    var problem: String? = nil
     @Environment(\.colorScheme) var scheme
     @Environment(\.accessibilityReduceMotion) var reduced
     @Environment(\.accessibilityReduceTransparency) var opaque
@@ -66,6 +67,7 @@ struct Panel: View {
         }
     }
     private var subtitle: String {
+        if let problem { return problem }
         if !session.enabled || session.atFloor { return session.status }
         if session.finishing { return "Letting go" }
         if session.warm { return "Temperature warning" }
@@ -78,7 +80,7 @@ struct Panel: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Runtime").font(.system(size: 15.5, weight: .semibold))
                 Text(subtitle).font(.system(size: 11)).lineLimit(1).minimumScaleFactor(0.86)
-                    .foregroundStyle(session.warning ? p.alert : p.secondary)
+                    .foregroundStyle(session.warning || problem != nil ? p.alert : p.secondary)
                     .contentTransition(.opacity)
                     .animation(.easeInOut(duration: 0.16), value: subtitle)
             }
@@ -86,7 +88,7 @@ struct Panel: View {
             Toggle("Keep this Mac awake", isOn: Binding(get: { session.enabled },
                                                                    set: { session.turn($0) }))
                 .toggleStyle(SwitchStyle(large: true))
-                .help("Prevents idle sleep. The display can still sleep.")
+                .help("Keeps the Mac and its screen on.")
         }.padding(.horizontal, 2).frame(height: 36)
     }
 

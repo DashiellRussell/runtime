@@ -4,7 +4,7 @@ import Foundation
 // writing RuntimeStatus to a file, echoing the request id so the caller knows it was handled.
 enum RuntimeLink {
     static let command = Notification.Name("local.runtime.command")
-    static let bundleID = "local.runtime.preview"
+    static let bundleID = "local.runtime.app"
     static var statusURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Runtime", isDirectory: true)

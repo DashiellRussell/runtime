@@ -5,7 +5,7 @@
     <key>CFBundleDisplayName</key><string>Runtime</string>
     <key>CFBundleName</key><string>RuntimeWidgets</string>
     <key>CFBundleExecutable</key><string>RuntimeWidgets</string>
-    <key>CFBundleIdentifier</key><string>local.runtime.preview.widgets</string>
+    <key>CFBundleIdentifier</key><string>local.runtime.app.widgets</string>
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleShortVersionString</key><string>0.1.0</string>
     <key>CFBundleVersion</key><string>1</string>

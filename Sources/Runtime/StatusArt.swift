@@ -2,9 +2,9 @@ import SwiftUI
 import AppKit
 
 @MainActor enum StatusArt {
-    static func image(for state: PreviewSession, finish: Double? = nil) -> NSImage {
-        // Menu bar ink (white on a dark bar) in every state except a heat or battery warning.
-        let template = finish != nil || !state.warning
+    static func image(for state: PreviewSession, finish: Double? = nil, alert: Bool = false) -> NSImage {
+        // Menu bar ink (white on a dark bar) in every state except a warning.
+        let template = finish != nil || !(state.warning || alert)
         let tint: Color = template ? .black : .coral
         let f = finish ?? 0
         let turn = f < 0.6 ? 0 : (f - 0.6) / 0.4

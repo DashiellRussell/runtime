@@ -170,6 +170,14 @@ import Foundation
         power.start(seconds: 60)
         check(!power.enabled && power.reasonName == "battery-floor", "command line start respects the floor")
 
+        check(power.barText == "Stopped · battery", "cutoff shows in the menu bar")
+        power.acknowledgeStop()
+        check(power.barText.isEmpty && power.status == "Below battery floor", "seen cutoff leaves the menu bar")
+        power.start(seconds: 60)
+        check(power.barText == "Stopped · battery", "refused start shows again")
+        power.turn(false)
+        check(power.barText.isEmpty, "manual stop is quiet")
+
         var registry = AgentRegistry()
         check(registry.phase == nil, "no agents")
         registry.report("a", .waiting, at: 0)

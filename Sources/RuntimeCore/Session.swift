@@ -36,6 +36,7 @@ struct PreviewSession: Sendable {
     private(set) var floor = 20
     private(set) var protectFromHeat = true
     private(set) var stopped = ReleaseReason.off
+    private(set) var stopSeen = false
     private(set) var now: TimeInterval = 0
     private(set) var start: TimeInterval = 0
     private(set) var deadline: TimeInterval?
@@ -138,7 +139,7 @@ struct PreviewSession: Sendable {
         return deadline == nil ? "Awake until stopped" : "Awake · \(timer) left"
     }
     var barText: String {
-        if !enabled { return "" }
+        if !enabled { return stopSeen ? "" : stopped.alert ?? "" }
         if atFloor { return "\(floor)%" }
         if finishing { return showTime ? timer : "" }
         if agents { return agent == .waiting ? "claude · ?" : "claude" }
@@ -169,6 +170,11 @@ struct PreviewSession: Sendable {
             turn(false)
             preset = manualPreset
         }
+    }
+
+    // The user has opened the menu and seen why it stopped, so the menu bar can go quiet.
+    mutating func acknowledgeStop() {
+        if !enabled { stopSeen = true }
     }
 
     mutating func turn(_ on: Bool) {
@@ -224,6 +230,7 @@ struct PreviewSession: Sendable {
     private mutating func stop(_ reason: ReleaseReason) {
         enabled = false
         stopped = reason
+        stopSeen = false
         deadline = nil
     }
 }

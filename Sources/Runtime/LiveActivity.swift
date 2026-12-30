@@ -7,7 +7,7 @@ import ActivityKit
 // Mirrors the session into a Live Activity (around the notch, or in the menu bar on Macs without one).
 // Only the parts that change the picture trigger an update; timers count on screen by themselves.
 @MainActor final class LiveActivityMirror {
-    static let log = Logger(subsystem: "local.runtime.preview", category: "activity")
+    static let log = Logger(subsystem: "local.runtime.app", category: "activity")
     struct Snapshot: Equatable {
         var enabled: Bool
         var kind: String
