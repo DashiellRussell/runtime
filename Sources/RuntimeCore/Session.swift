@@ -84,7 +84,7 @@ struct PreviewSession: Sendable {
     static let grace: TimeInterval = 10
 
     var agents: Bool { preset == .agents }
-    var atFloor: Bool { enabled && readings.battery == floor }
+    var atFloor: Bool { enabled && readings.onBattery && readings.battery == floor }
     var finishing: Bool { enabled && agents && agent == .idle }
     var warning: Bool { warm || atFloor || finishing || (!enabled && ![.off, .idle, .expired].contains(stopped)) }
     var fraction: Double {

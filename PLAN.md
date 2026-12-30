@@ -8,7 +8,7 @@ The Sand hourglass is blue during a session, coral on a warning and outlined whe
 
 **Helper** • Register a signed launchd daemon with [SMAppService](https://developer.apple.com/documentation/servicemanagement/smappservice). Require admin approval and check both [XPC peers](https://developer.apple.com/documentation/foundation/nsxpcconnection/setcodesigningrequirement%28_%3A%29) against the expected Developer ID, team and bundle ID. Use hold(reason:), release() and status(). Only the daemon may change sleep settings. Serialize operations, verify readback and log each reason.
 
-**Watchdog** • Bind a renewable lease to the connection. Release on disconnect, expiry, missing readings, battery below the floor (20% default), serious heat when enabled, critical heat, or Low Power Mode on battery. Clear orphaned holds at startup. On failed release, retry and report an unknown state until confirmed. Never silently rearm.
+**Watchdog** • Bind a renewable lease to the connection. Release on disconnect, expiry, missing readings, battery below the floor while unplugged (20% default), serious heat when enabled, critical heat, or Low Power Mode on battery. Clear orphaned holds at startup. On failed release, retry and report an unknown state until confirmed. Never silently rearm.
 
 **Safety gate** • [Idle assertions](https://developer.apple.com/documentation/iokit/kiopmassertiontypepreventuseridlesystemsleep) permit lid sleep. A persistent disablesleep write can survive a crash. Do not ship that path without verified recovery and explicit consent. If automatic release cannot be guaranteed, keep closed-lid support unavailable.
 

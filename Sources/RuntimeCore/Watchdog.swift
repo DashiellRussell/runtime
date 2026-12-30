@@ -67,7 +67,8 @@ struct Watchdog: Sendable {
         if readings.heat == .critical || (protectFromHeat && readings.heat == .serious) {
             return .release(.thermal)
         }
-        if readings.battery < floor { return .release(.battery) }
+        // Plugged in, the battery level doesn't matter.
+        if readings.onBattery && readings.battery < floor { return .release(.battery) }
         if readings.onBattery && readings.lowPower { return .release(.lowPower) }
         return .hold
     }

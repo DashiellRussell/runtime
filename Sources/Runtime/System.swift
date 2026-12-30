@@ -71,6 +71,7 @@ struct HoldProblem: Equatable {
     private var connection: NSXPCConnection?
     private var lastRenew: TimeInterval = -.infinity
     private var repaired = false
+    private var reinstalling = false
     private var askedAt: TimeInterval?  // the oldest request the helper hasn't answered
     // RUNTIME_HELPER_DEV=<mach name> talks to a helper started by hand with --dry-run --mach.
     private let devService = ProcessInfo.processInfo.environment["RUNTIME_HELPER_DEV"]
@@ -80,7 +81,7 @@ struct HoldProblem: Equatable {
     // After an app move macOS can keep reporting a working helper as notFound. If we registered it
     // from this copy, try it anyway: a helper that isn't there just fails to answer.
     private var registeredHereButUnlisted: Bool {
-        service.status == .notFound && UserDefaults.standard.string(forKey: Self.pathKey) == Bundle.main.bundlePath
+        service.status == .notFound && UserDefaults.standard.string(forKey: Self.pathKey) == Self.registration
     }
 
     func refresh() {
@@ -93,24 +94,60 @@ struct HoldProblem: Equatable {
         }
     }
 
-    // The helper is registered against the app's location. If the app has moved since,
-    // register it again from here so it doesn't point at the old copy.
+    // The helper is registered against the app's location, and macOS keeps the old one running
+    // when the app is replaced. After a move or an update, register it again so the current one runs.
     func followMove() {
         Self.log.notice("helper status \(String(describing: self.service.status.rawValue), privacy: .public), registered at \(UserDefaults.standard.string(forKey: Self.pathKey) ?? "-", privacy: .public)")
         // After a move macOS can report it as notFound: its record still points at the old copy.
         guard devService == nil, InstallLocation.isPermanent, service.status != .notRegistered,
-              UserDefaults.standard.string(forKey: Self.pathKey) != Bundle.main.bundlePath else { return }
-        do { try service.unregister() } catch { Self.log.error("unregister failed: \(String(describing: error), privacy: .public)") }
-        install()
+              UserDefaults.standard.string(forKey: Self.pathKey) != Self.registration else { return }
+        reinstall()
+    }
+    // macOS refuses to register the helper until the old one has finished shutting down,
+    // so wait for that and then try for a few seconds.
+    private func reinstall() {
+        guard !reinstalling else { return }
+        reinstalling = true
+        connection?.invalidate()
+        connection = nil
+        service.unregister { @Sendable error in
+            if let error { Self.log.error("unregister failed: \(String(describing: error), privacy: .public)") }
+            DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in self?.registerAgain(tries: 10) } }
+        }
+    }
+    private func registerAgain(tries: Int) {
+        guard reinstalling else { return }  // turned off in the meantime
+        do { try service.register() } catch {
+            if service.status != .requiresApproval && tries > 1 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    MainActor.assumeIsolated { [weak self] in self?.registerAgain(tries: tries - 1) }
+                }
+                return
+            }
+        }
+        reinstalling = false
+        state = .off
+        lastRenew = -.infinity
+        if service.status == .enabled {
+            UserDefaults.standard.set(Self.registration, forKey: Self.pathKey)
+            Self.log.notice("helper registered again")
+            refresh()
+        } else {
+            install()
+        }
     }
     nonisolated private static let log = Logger(subsystem: "local.runtime.app", category: "helper")
     private static let pathKey = "helperRegisteredAt"
+    private static var registration: String {
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "-"
+        return "\(Bundle.main.bundlePath) (\(build))"
+    }
 
     // Registers the helper. macOS then asks for approval in System Settings › Login Items.
     func install() {
         guard devService == nil else { state = .ready; return }
+        guard !reinstalling else { return }
         guard InstallLocation.isPermanent else { state = .failed(InstallLocation.advice); return }
-        defer { UserDefaults.standard.set(Bundle.main.bundlePath, forKey: Self.pathKey) }
         do {
             try service.register()
         } catch {
@@ -120,13 +157,14 @@ struct HoldProblem: Equatable {
                 return
             }
         }
+        UserDefaults.standard.set(Self.registration, forKey: Self.pathKey)
         refresh()
         if state == .needsApproval { SMAppService.openSystemSettingsLoginItems() }
     }
 
     // Asks the helper for its status, so one that's missing is found at launch, not at lid close.
     func check() {
-        guard installed else { return }
+        guard installed, !reinstalling else { return }
         proxy()?.status { _, _ in }
     }
 
@@ -138,14 +176,12 @@ struct HoldProblem: Equatable {
         state = .failed("Helper didn’t answer")
         guard missing, !repaired, devService == nil, InstallLocation.isPermanent else { return }
         repaired = true
-        connection = nil
         Self.log.notice("helper is missing; registering it again")
-        do { try service.unregister() } catch { Self.log.error("unregister failed: \(String(describing: error), privacy: .public)") }
-        state = .off
-        install()
+        reinstall()
     }
 
     func uninstall() {
+        reinstalling = false
         release()
         guard devService == nil else { state = .off; return }
         try? service.unregister()
@@ -154,6 +190,7 @@ struct HoldProblem: Equatable {
 
     // Call often; it renews at most every few seconds.
     func keepHolding(floor: Int, protectFromHeat: Bool) {
+        guard !reinstalling else { return }
         guard installed else { refresh(); return }
         let now = ProcessInfo.processInfo.systemUptime
         // If launchd can't start the helper, requests just wait, with no error.

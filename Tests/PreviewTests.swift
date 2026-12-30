@@ -26,7 +26,8 @@ import Foundation
         check(decision(time: nil) == .hold, "no user deadline")
         check(decision(battery: 20) == .hold, "floor is exclusive")
         check(decision(battery: 19) == .release(.battery), "below floor")
-        check(decision(floor: 50, battery: 49, unplugged: false) == .release(.battery), "custom floor even on AC")
+        check(decision(floor: 50, battery: 49) == .release(.battery), "custom floor")
+        check(decision(floor: 50, battery: 1, unplugged: false) == .hold, "floor ignored on AC")
         check(decision(heat: .fair) == .hold, "fair")
         check(decision(heat: .serious) == .release(.thermal), "serious")
         check(decision(heatGuard: false, heat: .serious) == .hold, "serious opt-out")
@@ -61,7 +62,7 @@ import Foundation
         s.turn(true)
         s.tick(200_000)
         check(s.enabled && s.timer == "∞", "unlimited")
-        s.update { $0.battery = 35 }
+        s.update { $0.battery = 35; $0.onBattery = true }
         s.changeFloor(40)
         check(!s.enabled && s.stopped == .battery, "raising floor releases")
         s.update { $0.battery = 80 }
@@ -107,7 +108,7 @@ import Foundation
         edit.setAgents(true)
         edit.setAgents(false)
         check(edit.selectedDuration == 5400 && !edit.enabled, "custom duration restored after agents")
-        edit.update { $0.battery = 19 }
+        edit.update { $0.battery = 19; $0.onBattery = true }
         check(edit.setDuration("1") && !edit.enabled, "editing does not bypass a cutoff")
         var temperatureDemo = PreviewSession()
         let now = Date()
@@ -177,6 +178,13 @@ import Foundation
         check(power.barText == "Stopped · battery", "refused start shows again")
         power.turn(false)
         check(power.barText.isEmpty, "manual stop is quiet")
+        power.applyPower(PowerSample(battery: 20, onBattery: false, lowPower: false))
+        power.start(seconds: 60)
+        check(power.enabled && !power.atFloor && !power.warning, "no floor warning on AC")
+        power.applyPower(PowerSample(battery: 15, onBattery: false, lowPower: false))
+        check(power.enabled, "low battery on AC keeps the session")
+        power.applyPower(PowerSample(battery: 15, onBattery: true, lowPower: false))
+        check(!power.enabled && power.stopped == .battery, "unplugging below the floor releases")
 
         var registry = AgentRegistry()
         check(registry.phase == nil, "no agents")
@@ -205,6 +213,7 @@ import Foundation
         lease.grant(LeaseTerms(seconds: 45, floor: 20, protectFromHeat: true), at: 0)
         check(lease.decision(at: 1, power: ac, heat: .serious) == .release(.thermal), "helper checks heat itself")
         check(lease.decision(at: 1, power: PowerSample(battery: 15, onBattery: true, lowPower: false), heat: .nominal) == .release(.battery), "helper checks battery itself")
+        check(lease.decision(at: 1, power: PowerSample(battery: 15, onBattery: false, lowPower: false), heat: .nominal) == .hold, "helper ignores the floor on AC")
         check(lease.decision(at: 1, power: nil, heat: .nominal) == .release(.invalidData), "missing readings release")
         lease.grant(LeaseTerms(seconds: 45, floor: 3, protectFromHeat: true), at: 0)
         check(lease.decision(at: 1, power: ac, heat: .nominal) == .release(.invalidData), "bad floor releases")

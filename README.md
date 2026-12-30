@@ -1,6 +1,6 @@
 # Runtime
 
-A macOS menu bar app that keeps your Mac and its screen on, on a timer, until you stop it, or while Claude agents are working. It lets the Mac sleep again when the battery falls below a floor you set, when it runs hot, or when Low Power Mode is on.
+A macOS menu bar app that keeps your Mac and its screen on, on a timer, until you stop it, or while Claude agents are working. It lets the Mac sleep again when the battery falls below a floor you set while unplugged, when it runs hot, or when Low Power Mode is on.
 
 It holds standard macOS idle-sleep assertions for the system and the display. Closing the lid still sleeps the Mac, and macOS drops the holds automatically if Runtime quits or crashes. If macOS refuses a hold, or a cutoff ends a session early, the menu bar says so. See [PLAN.md](PLAN.md) for the architecture and milestones.
 
@@ -15,7 +15,7 @@ On macOS 27.3 and later Runtime shows a Live Activity around the notch (or in th
 The helper only keeps sleep off while the app holds a lease of at most 90 seconds, renewed every 15. Sleep comes back on its own when:
 
 - the session ends, or the app quits, hangs or crashes (the lease lapses or the connection drops)
-- the battery falls below your floor, or macOS reports serious or critical heat (the helper checks both itself every 5 seconds)
+- the battery falls below your floor while unplugged, or macOS reports serious or critical heat (the helper checks both itself every 5 seconds)
 - the helper is stopped, or restarts after a crash or a reboot (a marker file records that it turned sleep off)
 
 To test it without root: `runtime-helper --dry-run --mach <name>` keeps the setting in memory, and the app talks to it when launched with `RUNTIME_HELPER_DEV=<name>`.
@@ -57,7 +57,7 @@ runtimectl login on|off         # open Runtime at login, or stop
 runtimectl hooks                # print a Claude Code hooks snippet
 ```
 
-Battery floor, heat and Low Power Mode cutoffs still apply: `start` exits with status 3 if one of them refuses. If Runtime isn't running, `runtimectl` opens it unless you pass `--no-launch`.
+Battery floor (only while unplugged), heat and Low Power Mode cutoffs still apply: `start` exits with status 3 if one of them refuses. If Runtime isn't running, `runtimectl` opens it unless you pass `--no-launch`.
 
 ### Claude Code
 

@@ -196,10 +196,10 @@ struct Panel: View {
                 Text("Battery floor").fontWeight(.medium)
                 Spacer()
                 Text("\(session.floor)%").monospacedDigit().fontWeight(.semibold)
-                    .foregroundStyle(session.readings.battery < session.floor ? p.alert : p.accent)
+                    .foregroundStyle(session.readings.onBattery && session.readings.battery < session.floor ? p.alert : p.accent)
             }
             PercentTrack(title: "Battery floor", value: session.floor, range: 5...50, step: 5) { session.changeFloor($0) }
-            Text("Sleep comes back below this, or if Runtime quits.")
+            Text("On battery, sleep comes back below this.")
                 .font(.system(size: 10.5)).lineLimit(1).minimumScaleFactor(0.9).foregroundStyle(p.secondary)
         }.padding(.horizontal, 3)
     }
@@ -209,7 +209,7 @@ struct Panel: View {
         let degrees = session.liveThermal ? session.temperatures?.peak : nil
         let label = degrees.map { String(format: "%.0f °C", $0) } ?? session.heat.rawValue
         return HStack(spacing: 6) {
-            tile("Battery", "\(r.battery)%", r.battery <= session.floor ? p.alert : p.ink)
+            tile("Battery", "\(r.battery)%", r.onBattery && r.battery <= session.floor ? p.alert : p.ink)
             Button(action: openSettings) {
                 tile("Thermal", label, thermal)
             }.buttonStyle(Press()).help("Temperature readings and limits")
